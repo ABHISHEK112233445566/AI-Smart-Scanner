@@ -68,10 +68,17 @@ function buildFnoUniverse(instruments) {
     if (!foByKey.has(underlyingKey)) foByKey.set(underlyingKey, new Set());
     if (underlyingSymbol) foByKey.get(underlyingKey).add(underlyingSymbol);
   }
+  const futuresByKey = new Map();
+  for (const item of instruments) {
+    if (String(item?.segment ?? "").toUpperCase() !== "NSE_FO" || String(item?.instrument_type ?? "").toUpperCase() !== "FUTSTK") continue;
+    const underlyingKey = String(item?.underlying_key ?? item?.underlyingKey ?? "").trim();
+    const futureKey = String(item?.instrument_key ?? item?.instrumentKey ?? "").trim();
+    if (underlyingKey && futureKey && !futuresByKey.has(underlyingKey)) futuresByKey.set(underlyingKey, futureKey);
+  }
   const rows = [];
   for (const [stock, equity] of equities) {
     if (!foByKey.has(equity.instrumentKey)) continue;
-    rows.push({ ...equity, fnoVerified: true, identitySource: "NSE_EQ_TO_NSE_FO_UNDERLYING_KEY" });
+    rows.push({ ...equity, futuresInstrumentKey: futuresByKey.get(equity.instrumentKey) || "", fnoVerified: true, identitySource: "NSE_EQ_TO_NSE_FO_UNDERLYING_KEY" });
   }
   return rows.sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
