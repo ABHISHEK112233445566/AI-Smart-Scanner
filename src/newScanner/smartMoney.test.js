@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-const {analyzeSmartMoney,classifyFuturesOI,applyFuturesOI,buildRelativeStrength}=require("./smartMoney");
+const {analyzeSmartMoney,classifyFuturesOI,applyFuturesOI,buildRelativeStrength,smartMoneyRow}=require("./smartMoney");
 function bars(closes,volumes=[]) {return closes.map((close,i)=>({time:new Date(Date.UTC(2026,0,i+1)).toISOString(),open:close-(i%3===0?0.2:0),high:close+0.3,low:close-0.3,close,volume:volumes[i]??1000}));}
 const candles=bars(Array.from({length:35},(_,i)=>100+(i>25?(i-25)*0.03:0)),Array.from({length:35},(_,i)=>i>25?1600:1000));
 const row={symbol:"ABC",sector:"AUTO",quote:{ltp:101,raw:{}},candles:{daily:{candles}}};
@@ -17,4 +17,11 @@ const adjusted=applyFuturesOI({...result,accumulationScore:50,distributionScore:
 assert.equal(adjusted.accumulationScore,58);
 const relative=buildRelativeStrength([row,{symbol:"NIFTY",sector:"UNKNOWN",candles:{daily:{candles}}}]);
 assert.ok(relative.stockReturns.has("ABC"));
+const early=smartMoneyRow({symbol:"EARLY",sector:"AUTO",quote:{ltp:100}},{dataStatus:"VALID",direction:"BULLISH",phase:"ACCUMULATION",accumulationScore:72,distributionScore:18,priceChange5:0.8,rangeContraction:0.7,distanceToBreakout:1.8,distanceToBreakdown:4}, "2026-12-13");
+assert.equal(early.earlyEntryStatus,"EARLY");
+assert.equal(early.preMoveScore,72);
+const ready=smartMoneyRow({symbol:"READY",sector:"AUTO",quote:{ltp:100}},{dataStatus:"VALID",direction:"BEARISH",phase:"BREAKDOWN_READY",accumulationScore:15,distributionScore:75,priceChange5:-1.1,rangeContraction:0.8,distanceToBreakout:4,distanceToBreakdown:0.7}, "2026-12-13");
+assert.equal(ready.earlyEntryStatus,"READY");
+const moved=smartMoneyRow({symbol:"MOVED",sector:"AUTO",quote:{ltp:100}},{dataStatus:"VALID",direction:"BULLISH",phase:"BREAKOUT_CONFIRMED",accumulationScore:88,distributionScore:5,priceChange5:3.1,rangeContraction:1.1,distanceToBreakout:-0.5,distanceToBreakdown:5,breakoutConfirmed:true}, "2026-12-13");
+assert.equal(moved.earlyEntryStatus,"ALREADY_MOVED");
 console.log("SMART MONEY TESTS PASSED");
