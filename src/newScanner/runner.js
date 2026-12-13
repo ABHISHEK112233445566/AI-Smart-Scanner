@@ -10,6 +10,7 @@ const {validateCandidate}=require("./risk");
 const {rankCandidates,dashboardRows,candidateScore}=require("./ranking");
 const {publishResults,postStatus}=require("./reporting");
 const {LIMITS}=require("./schema");
+const {analyzeSmartMoney,buildRelativeStrength,applyFuturesOI,smartMoneyRow,fetchFuturesOI}=require("./smartMoney");
 
 function marketIsOpen(now=new Date()) {
   const p=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(now).reduce((o,x)=>(o[x.type]=x.value,o),{});
@@ -23,6 +24,25 @@ function tradeWindowOpen(now=new Date()) {
 }
 function currentIstDate(now=new Date()) {
   return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+}
+
+function calculateSectorMomentum(rows) {
+  const groups=new Map();
+  for(const row of Array.isArray(rows)?rows:[]) {
+    const sector=String(row.sector||"UNKNOWN").trim()||"UNKNOWN";
+    if(sector==="UNKNOWN"||!row.quote?.valid||!Number.isFinite(Number(row.quote.changePercent)))continue;
+    if(!groups.has(sector))groups.set(sector,{sector,count:0,advancers:0,decliners:0,returns:[]});
+    const group=groups.get(sector),change=Number(row.quote.changePercent);
+    group.count++;group.returns.push(change);
+    if(change>0)group.advancers++;else if(change<0)group.decliners++;
+  }
+  const values=[...groups.values()].map(group=>{
+    const averageChange=group.returns.reduce((sum,x)=>sum+x,0)/group.returns.length;
+    const breadth=group.count?(group.advancers-group.decliners)/group.count:0;
+    return {...group,averageChange,breadth,score:Math.max(0,Math.min(100,50+averageChange*8+breadth*25))};
+  }).sort((a,b)=>b.score-a.score);
+  const ranked=new Map(values.map((group,index)=>[group.sector,{...group,rank:index+1}]));
+  return {groups:values,bySector:ranked};
 }
 async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheets=true}={}) {
   const started=Date.now(),errors=[];
@@ -47,7 +67,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
   }));
   const fnoMovers=buildFnoMovers(successfulQuotes,Number(process.env.NEW_SCANNER_FNO_MOVERS_LIMIT||100),Number(process.env.NEW_SCANNER_MIN_MOVER_VOLUME||0));
   const analysisMap=new Map();
-  for(const row of successfulQuotes.filter(r=>r.inNifty500||r.isNiftyIndex))analysisMap.set(row.symbol,row);
+  for(const row of successfulQuotes.filter(r=>r.inNifty500||r.isNiftyIndex||r.fnoEligible))analysisMap.set(row.symbol,row);
   for(const row of fnoMovers)analysisMap.set(row.symbol,row);
   const snapshots=[...analysisMap.values()];
 
@@ -59,13 +79,28 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     return {...data,directionalAnalysis:analysis,timeframeAnalysis:{direction:"NOT_ANALYSED",unknownTimeframes:4},scanTimestamp:new Date().toISOString()};
   });
 
-  // Stage 3: deeper MTF, option-chain, premium-candle, OI and news checks only
-  // for the highest-quality directional F&O shortlist. Other NIFTY 500 rows
-  // remain visible in EQUITY with an explicit deep-analysis status.
+  // Stage 3: rank F&O candidates using stock direction plus sector breadth/return.
+  // Broad rallies (for example, Auto) can therefore reach deeper analysis.
+  const sectorMomentum=calculateSectorMomentum(dailyRows);
+  for(const row of dailyRows){
+    const sector=sectorMomentum.bySector.get(row.sector);
+    row.sectorMomentum=sector?{rank:sector.rank,score:sector.score,averageChange:sector.averageChange,breadth:sector.breadth,count:sector.count}:null;
+    row.sectorStrengthScore=sector?.score??50;
+  }
+  const relativeStrength=buildRelativeStrength(dailyRows);
+  const smartMoneyBySymbol=new Map();
+  const smartMoneyMetrics=await mapLimit(dailyRows,4,async stock=>{
+    let metrics=analyzeSmartMoney(stock,relativeStrength);
+    if(stock.fnoEligible&&stock.futuresInstrumentKey){const futures=await fetchFuturesOI(stock,broker);metrics=applyFuturesOI(metrics,futures);}
+    return smartMoneyRow(stock,metrics,currentIstDate());
+  });
+  for(const row of smartMoneyMetrics)smartMoneyBySymbol.set(row.symbol,row);
   const moverSymbols=new Set(fnoMovers.map(r=>r.symbol));
   const fnoCandidates=dailyRows.filter(r=>r.fnoEligible&&(r.inNifty500||r.isNiftyIndex||moverSymbols.has(r.symbol))&&
     r.directionalAnalysis?.dataStatus==="VALID"&&["BULLISH","BEARISH"].includes(r.directionalAnalysis.direction));
-  fnoCandidates.sort((a,b)=>Math.max(b.directionalAnalysis.bullScore||0,b.directionalAnalysis.bearScore||0)-Math.max(a.directionalAnalysis.bullScore||0,a.directionalAnalysis.bearScore||0));
+  const dailyRankScore=row=>Math.max(Number(row.directionalAnalysis?.bullScore)||0,Number(row.directionalAnalysis?.bearScore)||0);
+  const earlyRankScore=row=>{const m=smartMoneyBySymbol.get(row.symbol)||{};return Math.max(m.accumulationScore||0,m.distributionScore||0);};
+  fnoCandidates.sort((a,b)=>(earlyRankScore(b)*0.45+dailyRankScore(b)*0.4+(b.sectorStrengthScore-50)*0.15)-(earlyRankScore(a)*0.45+dailyRankScore(a)*0.4+(a.sectorStrengthScore-50)*0.15));
   const deepLimit=Math.max(20,Math.min(100,Number(process.env.NEW_SCANNER_DEEP_ANALYSIS_LIMIT||60)));
   const deepCandidates=fnoCandidates.slice(0,deepLimit);
   const deepRows=await mapLimit(deepCandidates,6,async stock=>{
@@ -104,11 +139,15 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     ...r,decision:"WATCH",confidence:Math.max(r.directionalAnalysis?.bullScore||0,r.directionalAnalysis?.bearScore||0),
     deepAnalysisStatus:"NOT_SELECTED_FOR_DEEP_ANALYSIS"
   });
+  for(const row of equityRows) row.smartMoney=smartMoneyBySymbol.get(row.symbol)||null;
+  for(const row of deepRows) row.smartMoney=smartMoneyBySymbol.get(row.symbol)||null;
+  const smartMoneyRows=[...smartMoneyBySymbol.values()].sort((a,b)=>Math.max(b.accumulationScore,b.distributionScore)-Math.max(a.accumulationScore,a.distributionScore));
   const ranked=rankCandidates(deepRows);
   const dashboard=dashboardRows(ranked);
   Object.assign(status,{
     status:successfulQuotes.length&&equityRows.length?"SUCCESS":"NO_DATA",universeSize:universe.combined.length,nifty500Size:universe.nifty500.length,
     fnoUniverseSize:universe.fnoStocks.length,fnoMoversSelected:fnoMovers.length,niftyIndexIncluded:Boolean(niftyIndex),
+    sectorCount:sectorMomentum.groups.length,topSectors:sectorMomentum.groups.slice(0,5).map(({sector,score,averageChange,breadth,count})=>({sector,score,averageChange,breadth,count})),
     dailyAnalysisCount:dailyRows.length,deepAnalysisCount:deepRows.length,deepAnalysisLimit:deepLimit,
     stocksScanned:snapshots.length,successfulQuotes:successfulQuotes.length,failedQuotes:failedQuotes.length,
     tradeCount:ranked.filter(r=>r.decision==="TRADE").length,
@@ -122,7 +161,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     lastScanTime:new Date().toISOString(),marketOpen:marketIsOpen(),tradeWindowOpen:tradeWindowOpen(),istDate:currentIstDate(),
     errors:successfulQuotes.length&&equityRows.length?errors:[...errors,"NO_VALID_EQUITY_ROWS_FROM_UPSTREAM_QUOTES"]
   });
-  const result={scannerRows:ranked,dashboardRows:dashboard,equityRows,status};
+  const result={scannerRows:ranked,dashboardRows:dashboard,equityRows,smartMoneyRows,status};
   if(writeSheets)result.sheetWrites=await publishResults(result);
   console.log("NEW SCANNER RESULT "+JSON.stringify({
     nifty500:status.nifty500Size,fnoUniverse:status.fnoUniverseSize,fnoMovers:status.fnoMoversSelected,
@@ -130,7 +169,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     quotes:status.successfulQuotes,failed:status.failedQuotes,scanner:ranked.length,
     dashboard:dashboard.length,trade:status.tradeCount,watch:status.watchCount,
     optionContracts:status.optionContractCount,optionQuotes:status.optionQuoteCount,optionSetups:status.optionSetupCount,
-    optionRejectReasons:status.optionRejectReasons,elapsedMs:status.elapsedMs
+    optionRejectReasons:status.optionRejectReasons,smartMoneySignals:smartMoneyRows.filter(r=>r.signalEligible).length,earlyBullish:smartMoneyRows.filter(r=>r.direction==="BULLISH").length,earlyBearish:smartMoneyRows.filter(r=>r.direction==="BEARISH").length,elapsedMs:status.elapsedMs
   }));
   return result;
 }
@@ -151,4 +190,4 @@ if(require.main===module)runNewScanner().catch(async error=>{
   }
   process.exitCode=1;
 });
-module.exports={runNewScanner,marketIsOpen,tradeWindowOpen,currentIstDate};
+module.exports={runNewScanner,marketIsOpen,tradeWindowOpen,currentIstDate,calculateSectorMomentum};
