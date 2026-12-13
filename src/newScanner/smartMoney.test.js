@@ -1,0 +1,20 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {analyzeSmartMoney,classifyFuturesOI,applyFuturesOI,buildRelativeStrength}=require("./smartMoney");
+function bars(closes,volumes=[]) {return closes.map((close,i)=>({time:new Date(Date.UTC(2026,0,i+1)).toISOString(),open:close-(i%3===0?0.2:0),high:close+0.3,low:close-0.3,close,volume:volumes[i]??1000}));}
+const candles=bars(Array.from({length:35},(_,i)=>100+(i>25?(i-25)*0.03:0)),Array.from({length:35},(_,i)=>i>25?1600:1000));
+const row={symbol:"ABC",sector:"AUTO",quote:{ltp:101,raw:{}},candles:{daily:{candles}}};
+const result=analyzeSmartMoney(row,{niftyReturn5:-1,sectorReturns:new Map([["AUTO",-0.5]]),stockReturns:new Map([["ABC",1.2]])});
+assert.equal(result.dataStatus,"VALID");
+assert.ok(result.accumulationScore>=result.distributionScore);
+assert.equal(result.deliveryDataStatus,"NOT_PROVIDED_BY_BROKER");
+const oi=classifyFuturesOI([{close:100,oi:1000,time:"2026-01-01"},{close:102,oi:1200,time:"2026-01-02"}]);
+assert.equal(oi.mood,"LONG_BUILDUP");
+const bearish=classifyFuturesOI([{close:100,oi:1000,time:"2026-01-01"},{close:98,oi:1200,time:"2026-01-02"}]);
+assert.equal(bearish.mood,"SHORT_BUILDUP");
+assert.equal(classifyFuturesOI([{close:100,oi:null},{close:101,oi:null}]).status,"UNAVAILABLE");
+const adjusted=applyFuturesOI({...result,accumulationScore:50,distributionScore:30,direction:"NEUTRAL",phase:"WATCH"},oi);
+assert.equal(adjusted.accumulationScore,58);
+const relative=buildRelativeStrength([row,{symbol:"NIFTY",sector:"UNKNOWN",candles:{daily:{candles}}}]);
+assert.ok(relative.stockReturns.has("ABC"));
+console.log("SMART MONEY TESTS PASSED");
