@@ -24,6 +24,32 @@ function directionalEdge(row) {
   return weightTotal ? total / weightTotal : 0;
 }
 
+function directionalConfidence(row) {
+  const analysis = row?.directionalAnalysis || {};
+  const direction = analysis.direction;
+  if (!["BULLISH", "BEARISH"].includes(direction)) return 0;
+  const rows = row?.timeframeAnalysis?.rows || [];
+  const valid = rows.filter(x => x?.dataStatus === "VALID" &&
+    Number.isFinite(Number(x.bullScore)) && Number.isFinite(Number(x.bearScore)));
+  if (!valid.length) {
+    const aligned = direction === "BULLISH" ? Number(analysis.bullScore || 0) : Number(analysis.bearScore || 0);
+    const opposing = direction === "BULLISH" ? Number(analysis.bearScore || 0) : Number(analysis.bullScore || 0);
+    return Math.max(0, Math.min(100, Math.round(50 + (aligned - opposing) / 2)));
+  }
+  const weights = { daily: 1.5, fourHour: 1.4, oneHour: 1.2, fifteenMinute: 1, fiveMinute: 1 };
+  let total = 0, weightTotal = 0;
+  for (const frame of valid) {
+    const w = weights[frame.timeframe] || 1;
+    const bull = Number(frame.bullScore || 0), bear = Number(frame.bearScore || 0);
+    const signed = direction === "BULLISH" ? bull - bear : bear - bull;
+    total += Math.max(-100, Math.min(100, signed)) * w;
+    weightTotal += w;
+  }
+  // This is analytical directional confidence only. Quote freshness and entry
+  // permission are reported separately and must never rewrite this score.
+  return Math.max(0, Math.min(100, Math.round(50 + (weightTotal ? total / weightTotal : 0) / 2)));
+}
+
 function candidateScore(row) {
   const a = row.directionalAnalysis || {};
   const edge = Math.max(0, Math.min(100, directionalEdge(row)));
@@ -65,8 +91,13 @@ function rankCandidates(rows) {
     r.directionalAnalysis?.dataStatus==="VALID" &&
     ["TRADE","WATCH"].includes(r.decision)
   );
-  const sorted=candidates.map(r=>({...r,confidence:candidateScore(r)}))
-    .sort((a,b)=>b.confidence-a.confidence||
+  const sorted=candidates.map(r=>({
+    ...r,
+    confidence: directionalConfidence(r),
+    entryConfidence: candidateScore(r),
+    rankingScore: candidateScore(r)
+  }))
+    .sort((a,b)=>b.entryConfidence-a.entryConfidence||
       (Number(b.optionPremiumSetup?.riskReward)||0)-(Number(a.optionPremiumSetup?.riskReward)||0));
   const selected=sorted.slice(0,LIMITS.SCANNER_ROWS);
   const nifty=sorted.find(r=>(r.isNiftyIndex===true||String(r.symbol).toUpperCase()==="NIFTY")&&validatedUnderlyingStructure(r));
@@ -80,7 +111,7 @@ function rankCandidates(rows) {
 function dashboardRows(rows) {
   const sorted=(Array.isArray(rows)?rows:[]).filter(r=>
     ["TRADE","WATCH"].includes(r.decision)&&validatedUnderlyingStructure(r)
-  ).sort((a,b)=>b.confidence-a.confidence);
+  ).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
   const selected=sorted.slice(0,LIMITS.DASHBOARD_ROWS);
   const nifty=sorted.find(r=>r.isNiftyIndex===true||String(r.symbol).toUpperCase()==="NIFTY");
   if(nifty&&!selected.some(r=>r.symbol===nifty.symbol)){
@@ -89,4 +120,4 @@ function dashboardRows(rows) {
   }
   return selected;
 }
-module.exports={candidateScore,rankCandidates,dashboardRows,validatedUnderlyingStructure,directionalEdge};
+module.exports={candidateScore,directionalConfidence,rankCandidates,dashboardRows,validatedUnderlyingStructure,directionalEdge};
