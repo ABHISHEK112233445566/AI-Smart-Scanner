@@ -67,7 +67,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
   }));
   const fnoMovers=buildFnoMovers(successfulQuotes,Number(process.env.NEW_SCANNER_FNO_MOVERS_LIMIT||100),Number(process.env.NEW_SCANNER_MIN_MOVER_VOLUME||0));
   const analysisMap=new Map();
-  for(const row of successfulQuotes.filter(r=>r.inNifty500||r.isNiftyIndex))analysisMap.set(row.symbol,row);
+  for(const row of successfulQuotes.filter(r=>r.inNifty500||r.isNiftyIndex||r.fnoEligible))analysisMap.set(row.symbol,row);
   for(const row of fnoMovers)analysisMap.set(row.symbol,row);
   const snapshots=[...analysisMap.values()];
 
@@ -89,14 +89,12 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
   }
   const relativeStrength=buildRelativeStrength(dailyRows);
   const smartMoneyBySymbol=new Map();
-  for(const stock of dailyRows){
+  const smartMoneyMetrics=await mapLimit(dailyRows,4,async stock=>{
     let metrics=analyzeSmartMoney(stock,relativeStrength);
-    if(stock.fnoEligible&&stock.futuresInstrumentKey){
-      const futures=await fetchFuturesOI(stock,broker);
-      metrics=applyFuturesOI(metrics,futures);
-    }
-    smartMoneyBySymbol.set(stock.symbol,smartMoneyRow(stock,metrics,currentIstDate()));
-  }
+    if(stock.fnoEligible&&stock.futuresInstrumentKey){const futures=await fetchFuturesOI(stock,broker);metrics=applyFuturesOI(metrics,futures);}
+    return smartMoneyRow(stock,metrics,currentIstDate());
+  });
+  for(const row of smartMoneyMetrics)smartMoneyBySymbol.set(row.symbol,row);
   const moverSymbols=new Set(fnoMovers.map(r=>r.symbol));
   const fnoCandidates=dailyRows.filter(r=>r.fnoEligible&&(r.inNifty500||r.isNiftyIndex||moverSymbols.has(r.symbol))&&
     r.directionalAnalysis?.dataStatus==="VALID"&&["BULLISH","BEARISH"].includes(r.directionalAnalysis.direction));
