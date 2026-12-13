@@ -7,7 +7,7 @@ const {calculateTechnicalEvidence,combineTimeframes,deriveUnderlyingLevels}=requ
 const {fetchNews,fetchUnderlyingOI}=require("./context");
 const {analyzeOption}=require("./options");
 const {validateCandidate}=require("./risk");
-const {rankCandidates,dashboardRows,candidateScore}=require("./ranking");
+const {rankCandidates,dashboardRows,directionalConfidence}=require("./ranking");
 const {publishResults,postStatus}=require("./reporting");
 const {LIMITS}=require("./schema");
 const {analyzeSmartMoney,buildRelativeStrength,applyFuturesOI,smartMoneyRow,fetchFuturesOI}=require("./smartMoney");
@@ -131,12 +131,12 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     // Keep directional F&O candidates visible as WATCH when the option contract,
     // quote, candle or risk gate is incomplete. Only a fully validated setup is TRADE.
     const decision=riskValidation.passed&&optionSetupValid?"TRADE":"WATCH";
-    return {...option,riskValidation,decision,confidence:Math.max(stock.directionalAnalysis.bullScore||0,stock.directionalAnalysis.bearScore||0)};
+    return {...option,riskValidation,decision,confidence:directionalConfidence({...option,timeframeAnalysis}),entryConfidence:0};
   });
 
   const deepBySymbol=new Map(deepRows.map(r=>[r.symbol,r]));
   const equityRows=dailyRows.filter(r=>r.inNifty500).map(r=>deepBySymbol.get(r.symbol)||{
-    ...r,decision:"WATCH",confidence:Math.max(r.directionalAnalysis?.bullScore||0,r.directionalAnalysis?.bearScore||0),
+    ...r,decision:"WATCH",confidence:directionalConfidence(r),entryConfidence:0,
     deepAnalysisStatus:"NOT_SELECTED_FOR_DEEP_ANALYSIS"
   });
   for(const row of equityRows) row.smartMoney=smartMoneyBySymbol.get(row.symbol)||null;
