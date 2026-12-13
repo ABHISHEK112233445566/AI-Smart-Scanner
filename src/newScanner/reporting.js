@@ -99,7 +99,21 @@ async function publishResults(result,{url=process.env.GOOGLE_SHEET_WEBHOOK_URL,c
   writes.push(await postSheet(SHEETS.SCANNER,SCANNER_HEADERS,scanRows.map(r=>SCANNER_HEADERS.map(h=>clean(r[h]))),url,client));
   writes.push(await postSheet(SHEETS.EQUITY,SCANNER_HEADERS,equityRows.map(r=>SCANNER_HEADERS.map(h=>clean(r[h]))),url,client));
   writes.push(await postSheet(SHEETS.DASHBOARD,DASHBOARD_HEADERS,dashboardRows,url,client));
-  if(Array.isArray(result.smartMoneyRows))writes.push(...await publishSmartMoney(result.smartMoneyRows,url,client));
+  if(Array.isArray(result.smartMoneyRows)) {
+    try {
+      writes.push(...await publishSmartMoney(result.smartMoneyRows,url,client));
+    } catch(error) {
+      const message=String(error?.message||error);
+      // Smart-money tabs are optional outputs. An Apps Script allowlist mismatch
+      // must not prevent the core scanner, equity, dashboard, or status tabs
+      // from being published successfully.
+      if(!/Sheet not allowed:\s*SMART_MONEY_(TRACKER|HISTORY)/i.test(message)) throw error;
+      const warning="SMART_MONEY_PUBLISH_SKIPPED_SHEET_NOT_ALLOWLISTED:"+message.slice(0,240);
+      result.status.errors=[...(result.status.errors||[]),warning];
+      console.warn("NEW SCANNER OPTIONAL SMART MONEY PUBLISH SKIPPED:",message);
+      writes.push({sheet:"SMART_MONEY_TRACKER/SMART_MONEY_HISTORY",success:false,skipped:true,reason:"SHEET_NOT_ALLOWLISTED"});
+    }
+  }
   writes.push(await postStatus(result.status,url,client));
   return writes;
 }
