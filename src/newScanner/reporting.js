@@ -72,7 +72,7 @@ async function postStatus(status,url,client=axios) {
   const body=await parseSuccess(response,"scanner_status");
   return{sheet:SHEETS.STATUS,rowCount:body.rowCount??1,success:true};
 }
-const SMART_MONEY_HEADERS=Object.freeze(["symbol","sector","currentPrice","direction","phase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","priceChange5","priceChange10","relativeStrengthVsNifty","relativeStrengthVsSector","distanceToBreakout","distanceToBreakdown","prior20High","prior20Low","futuresOIMood","futuresOIChangePercent","futuresPriceChangePercent","futuresOIStatus","deliveryQuantity","deliveryPercent","deliveryDataStatus","signalEligible","signalId","signalDate","signalPrice","closeHistory","dataStatus","1DPrice","1DReturn","3DPrice","3DReturn","5DPrice","5DReturn"]);
+const SMART_MONEY_HEADERS=Object.freeze(["symbol","sector","currentPrice","direction","phase","earlyEntryStatus","preMoveScore","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","priceChange5","priceChange10","relativeStrengthVsNifty","relativeStrengthVsSector","distanceToBreakout","distanceToBreakdown","prior20High","prior20Low","futuresOIMood","futuresOIChangePercent","futuresPriceChangePercent","futuresOIStatus","deliveryQuantity","deliveryPercent","deliveryDataStatus","signalEligible","signalId","signalDate","signalPrice","closeHistory","dataStatus","1DPrice","1DReturn","3DPrice","3DReturn","5DPrice","5DReturn"]);
 async function publishSmartMoney(rows,url,client=axios){
  const source=Array.isArray(rows)?rows:[];
  const trackerRows=source.map(r=>SMART_MONEY_HEADERS.map(h=>clean(r[h])));
