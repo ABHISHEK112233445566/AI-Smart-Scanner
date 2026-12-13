@@ -115,11 +115,24 @@ function applyFuturesOI(metrics,oi){
 }
 function smartMoneyRow(row,metrics,tradeDate){
   const price=n(row?.quote?.ltp)??metrics.latestDailyClose??null;
+  const preMoveScore=Math.max(Number(metrics.accumulationScore)||0,Number(metrics.distributionScore)||0);
+  const priceChange5=Math.abs(Number(metrics.priceChange5)||0);
+  const moved=metrics.breakoutConfirmed===true||metrics.breakdownConfirmed===true||priceChange5>=2.5;
+  const ready=metrics.direction==="BULLISH"
+    ? metrics.distanceToBreakout!==null&&metrics.distanceToBreakout>=-0.15&&metrics.distanceToBreakout<=1.25
+    : metrics.direction==="BEARISH"&&metrics.distanceToBreakdown!==null&&metrics.distanceToBreakdown>=-0.15&&metrics.distanceToBreakdown<=1.25;
+  const compressed=Number(metrics.rangeContraction)>0&&Number(metrics.rangeContraction)<=0.95;
+  const early=preMoveScore>=52&&priceChange5<1.5&&compressed;
+  const earlyEntryStatus=metrics.dataStatus!=="VALID"?"INSUFFICIENT_DATA"
+    : !["BULLISH","BEARISH"].includes(metrics.direction)?"NO_SETUP"
+    : moved?"ALREADY_MOVED"
+    : ready&&preMoveScore>=60?"READY"
+    : early?"EARLY":"WATCH";
   const signalEligible=metrics.dataStatus==="VALID"&&((metrics.accumulationScore>=52&&metrics.direction==="BULLISH")||(metrics.distributionScore>=52&&metrics.direction==="BEARISH"));
   const signalDate=metrics.latestDailyDate||tradeDate;
   const signalPrice=metrics.latestDailyClose??price;
   const signalId=signalEligible?[row.symbol,signalDate,metrics.direction].join("|"):"";
-  return{symbol:row.symbol,sector:row.sector||"UNKNOWN",currentPrice:price,direction:metrics.direction,phase:metrics.phase,accumulationScore:metrics.accumulationScore,distributionScore:metrics.distributionScore,relativeVolume:metrics.relativeVolume,volumePressure:metrics.volumePressure,obvFlow:metrics.obvFlow,rangeContraction:metrics.rangeContraction,priceChange5:metrics.priceChange5,priceChange10:metrics.priceChange10,relativeStrengthVsNifty:metrics.relativeStrengthVsNifty,relativeStrengthVsSector:metrics.relativeStrengthVsSector,distanceToBreakout:metrics.distanceToBreakout,distanceToBreakdown:metrics.distanceToBreakdown,prior20High:metrics.prior20High,prior20Low:metrics.prior20Low,futuresOIMood:metrics.futuresOIMood,futuresOIChangePercent:metrics.futuresOIChangePercent,futuresPriceChangePercent:metrics.futuresPriceChangePercent,futuresOIStatus:metrics.futuresOIStatus||"NOT_CHECKED",deliveryQuantity:metrics.deliveryQuantity,deliveryPercent:metrics.deliveryPercent,deliveryDataStatus:metrics.deliveryDataStatus,signalEligible,signalId,signalDate,signalPrice,closeHistory:JSON.stringify(metrics.closeHistory||{}),dataStatus:metrics.dataStatus};
+  return{symbol:row.symbol,sector:row.sector||"UNKNOWN",currentPrice:price,direction:metrics.direction,phase:metrics.phase,earlyEntryStatus,preMoveScore,accumulationScore:metrics.accumulationScore,distributionScore:metrics.distributionScore,relativeVolume:metrics.relativeVolume,volumePressure:metrics.volumePressure,obvFlow:metrics.obvFlow,rangeContraction:metrics.rangeContraction,priceChange5:metrics.priceChange5,priceChange10:metrics.priceChange10,relativeStrengthVsNifty:metrics.relativeStrengthVsNifty,relativeStrengthVsSector:metrics.relativeStrengthVsSector,distanceToBreakout:metrics.distanceToBreakout,distanceToBreakdown:metrics.distanceToBreakdown,prior20High:metrics.prior20High,prior20Low:metrics.prior20Low,futuresOIMood:metrics.futuresOIMood,futuresOIChangePercent:metrics.futuresOIChangePercent,futuresPriceChangePercent:metrics.futuresPriceChangePercent,futuresOIStatus:metrics.futuresOIStatus||"NOT_CHECKED",deliveryQuantity:metrics.deliveryQuantity,deliveryPercent:metrics.deliveryPercent,deliveryDataStatus:metrics.deliveryDataStatus,signalEligible,signalId,signalDate,signalPrice,closeHistory:JSON.stringify(metrics.closeHistory||{}),dataStatus:metrics.dataStatus};
 }
 async function fetchFuturesOI(stock,broker){
   const key=String(stock?.futuresInstrumentKey||"").trim();
