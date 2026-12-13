@@ -148,7 +148,8 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
   const dashboard=dashboardRows(ranked);
   Object.assign(status,{
     status:successfulQuotes.length&&equityRows.length?"SUCCESS":"NO_DATA",universeSize:universe.combined.length,nifty500Size:universe.nifty500.length,
-    fnoUniverseSize:universe.fnoStocks.length,fnoMoversSelected:fnoMovers.length,niftyIndexIncluded:Boolean(niftyIndex),\n    sectorCount:sectorMomentum.groups.length,topSectors:sectorMomentum.groups.slice(0,5).map(({sector,score,averageChange,breadth,count})=>({sector,score,averageChange,breadth,count})),
+    fnoUniverseSize:universe.fnoStocks.length,fnoMoversSelected:fnoMovers.length,niftyIndexIncluded:Boolean(niftyIndex),
+    sectorCount:sectorMomentum.groups.length,topSectors:sectorMomentum.groups.slice(0,5).map(({sector,score,averageChange,breadth,count})=>({sector,score,averageChange,breadth,count})),
     dailyAnalysisCount:dailyRows.length,deepAnalysisCount:deepRows.length,deepAnalysisLimit:deepLimit,
     stocksScanned:snapshots.length,successfulQuotes:successfulQuotes.length,failedQuotes:failedQuotes.length,
     tradeCount:ranked.filter(r=>r.decision==="TRADE").length,
