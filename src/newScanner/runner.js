@@ -10,6 +10,7 @@ const {validateCandidate}=require("./risk");
 const {rankCandidates,dashboardRows,candidateScore}=require("./ranking");
 const {publishResults,postStatus}=require("./reporting");
 const {LIMITS}=require("./schema");
+const {analyzeSmartMoney,buildRelativeStrength,applyFuturesOI,smartMoneyRow,fetchFuturesOI}=require("./smartMoney");
 
 function marketIsOpen(now=new Date()) {
   const p=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(now).reduce((o,x)=>(o[x.type]=x.value,o),{});
@@ -86,11 +87,22 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     row.sectorMomentum=sector?{rank:sector.rank,score:sector.score,averageChange:sector.averageChange,breadth:sector.breadth,count:sector.count}:null;
     row.sectorStrengthScore=sector?.score??50;
   }
+  const relativeStrength=buildRelativeStrength(dailyRows);
+  const smartMoneyBySymbol=new Map();
+  for(const stock of dailyRows){
+    let metrics=analyzeSmartMoney(stock,relativeStrength);
+    if(stock.fnoEligible&&stock.futuresInstrumentKey){
+      const futures=await fetchFuturesOI(stock,broker);
+      metrics=applyFuturesOI(metrics,futures);
+    }
+    smartMoneyBySymbol.set(stock.symbol,smartMoneyRow(stock,metrics,currentIstDate()));
+  }
   const moverSymbols=new Set(fnoMovers.map(r=>r.symbol));
   const fnoCandidates=dailyRows.filter(r=>r.fnoEligible&&(r.inNifty500||r.isNiftyIndex||moverSymbols.has(r.symbol))&&
     r.directionalAnalysis?.dataStatus==="VALID"&&["BULLISH","BEARISH"].includes(r.directionalAnalysis.direction));
   const dailyRankScore=row=>Math.max(Number(row.directionalAnalysis?.bullScore)||0,Number(row.directionalAnalysis?.bearScore)||0);
-  fnoCandidates.sort((a,b)=>(dailyRankScore(b)*0.7+(b.sectorStrengthScore-50)*0.6)-(dailyRankScore(a)*0.7+(a.sectorStrengthScore-50)*0.6));
+  const earlyRankScore=row=>{const m=smartMoneyBySymbol.get(row.symbol)||{};return Math.max(m.accumulationScore||0,m.distributionScore||0);};
+  fnoCandidates.sort((a,b)=>(earlyRankScore(b)*0.45+dailyRankScore(b)*0.4+(b.sectorStrengthScore-50)*0.15)-(earlyRankScore(a)*0.45+dailyRankScore(a)*0.4+(a.sectorStrengthScore-50)*0.15));
   const deepLimit=Math.max(20,Math.min(100,Number(process.env.NEW_SCANNER_DEEP_ANALYSIS_LIMIT||60)));
   const deepCandidates=fnoCandidates.slice(0,deepLimit);
   const deepRows=await mapLimit(deepCandidates,6,async stock=>{
@@ -129,6 +141,9 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     ...r,decision:"WATCH",confidence:Math.max(r.directionalAnalysis?.bullScore||0,r.directionalAnalysis?.bearScore||0),
     deepAnalysisStatus:"NOT_SELECTED_FOR_DEEP_ANALYSIS"
   });
+  for(const row of equityRows) row.smartMoney=smartMoneyBySymbol.get(row.symbol)||null;
+  for(const row of deepRows) row.smartMoney=smartMoneyBySymbol.get(row.symbol)||null;
+  const smartMoneyRows=[...smartMoneyBySymbol.values()].sort((a,b)=>Math.max(b.accumulationScore,b.distributionScore)-Math.max(a.accumulationScore,a.distributionScore));
   const ranked=rankCandidates(deepRows);
   const dashboard=dashboardRows(ranked);
   Object.assign(status,{
@@ -147,7 +162,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     lastScanTime:new Date().toISOString(),marketOpen:marketIsOpen(),tradeWindowOpen:tradeWindowOpen(),istDate:currentIstDate(),
     errors:successfulQuotes.length&&equityRows.length?errors:[...errors,"NO_VALID_EQUITY_ROWS_FROM_UPSTREAM_QUOTES"]
   });
-  const result={scannerRows:ranked,dashboardRows:dashboard,equityRows,status};
+  const result={scannerRows:ranked,dashboardRows:dashboard,equityRows,smartMoneyRows,status};
   if(writeSheets)result.sheetWrites=await publishResults(result);
   console.log("NEW SCANNER RESULT "+JSON.stringify({
     nifty500:status.nifty500Size,fnoUniverse:status.fnoUniverseSize,fnoMovers:status.fnoMoversSelected,
@@ -155,7 +170,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     quotes:status.successfulQuotes,failed:status.failedQuotes,scanner:ranked.length,
     dashboard:dashboard.length,trade:status.tradeCount,watch:status.watchCount,
     optionContracts:status.optionContractCount,optionQuotes:status.optionQuoteCount,optionSetups:status.optionSetupCount,
-    optionRejectReasons:status.optionRejectReasons,elapsedMs:status.elapsedMs
+    optionRejectReasons:status.optionRejectReasons,smartMoneySignals:smartMoneyRows.filter(r=>r.signalEligible).length,earlyBullish:smartMoneyRows.filter(r=>r.direction==="BULLISH").length,earlyBearish:smartMoneyRows.filter(r=>r.direction==="BEARISH").length,elapsedMs:status.elapsedMs
   }));
   return result;
 }
