@@ -6,7 +6,7 @@ const {buildFnoUniverse,buildUniverse,parseCsvSymbols,findNiftyIndex}=require(".
 const {combineTimeframes,deriveUnderlyingLevels,calculateTechnicalEvidence}=require("./analysis");
 const {optionPremiumLevels,selectContract}=require("./options");
 const {validateCandidate,buildDailyRiskState,validateEntryPermission}=require("./risk");
-const {rankCandidates,dashboardRows,candidateScore}=require("./ranking");
+const {rankCandidates,dashboardRows,candidateScore,directionalConfidence}=require("./ranking");
 const {calculateSectorMomentum}=require("./runner");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
@@ -110,6 +110,12 @@ assert.equal(validateCandidate({dataStatus:"VALID",quote:{previousClose:10},mark
 
 const candidate={underlyingLevels:{valid:true,entry:100,stopLoss:98,target:104,riskReward:2},directionalAnalysis:{direction:"BULLISH",dataStatus:"VALID",bullScore:90,bearScore:0},timeframeAnalysis:{bullishTimeframes:4,bearishTimeframes:1},quote:{volume:100000},optionContract:{valid:true},optionPremiumSetup:{valid:true,riskReward:2},optionQuote:{ltp:10},riskValidation:{passed:false},decision:"WATCH"};
 assert.equal(rankCandidates([candidate]).length,1);
+assert.ok(directionalConfidence(candidate)>0,"directional confidence must be calculated independently of quote freshness");
+const staleCandidate={...candidate,marketDataFresh:false,confidence:88};
+const staleRanked=rankCandidates([staleCandidate])[0];
+assert.equal(staleRanked.confidence,directionalConfidence(staleCandidate),"stale quotes must not overwrite analytical confidence");
+assert.equal(staleRanked.entryConfidence,45,"stale quotes must cap entry confidence, not directional confidence");
+
 
 const conflictingCandidate={...candidate,symbol:"CONFLICT",directionalAnalysis:{direction:"BULLISH",dataStatus:"VALID",bullScore:100,bearScore:0},timeframeAnalysis:{direction:"NEUTRAL",bullishTimeframes:2,bearishTimeframes:3,rows:[
  {timeframe:"daily",dataStatus:"VALID",direction:"BULLISH",bullScore:100,bearScore:0},
