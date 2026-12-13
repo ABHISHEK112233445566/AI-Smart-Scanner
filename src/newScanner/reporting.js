@@ -76,7 +76,7 @@ const SMART_MONEY_HEADERS=Object.freeze(["symbol","sector","currentPrice","direc
 async function publishSmartMoney(rows,url,client=axios){
  const source=Array.isArray(rows)?rows:[];
  const trackerRows=source.map(r=>SMART_MONEY_HEADERS.map(h=>clean(r[h])));
- const historyRows=source.filter(r=>r.signalEligible===true).map(r=>SMART_MONEY_HEADERS.map(h=>clean(r[h])));
+ const historyRows=source.map(r=>SMART_MONEY_HEADERS.map(h=>clean(r[h])));
  const tracker=await postSheet("SMART_MONEY_TRACKER",SMART_MONEY_HEADERS,trackerRows,url,client);
  const response=await client.post(url,{action:"smart_money_upsert",sheet:"SMART_MONEY_HISTORY",headers:SMART_MONEY_HEADERS,rows:historyRows,timestamp:new Date().toISOString()},{timeout:120000,headers:{"Content-Type":"application/json"}});
  const body=await parseSuccess(response,"smart_money_upsert");
