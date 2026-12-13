@@ -72,6 +72,16 @@ async function postStatus(status,url,client=axios) {
   const body=await parseSuccess(response,"scanner_status");
   return{sheet:SHEETS.STATUS,rowCount:body.rowCount??1,success:true};
 }
+const SMART_MONEY_HEADERS=Object.freeze(["symbol","sector","currentPrice","direction","phase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","priceChange5","priceChange10","relativeStrengthVsNifty","relativeStrengthVsSector","distanceToBreakout","distanceToBreakdown","prior20High","prior20Low","futuresOIMood","futuresOIChangePercent","futuresPriceChangePercent","futuresOIStatus","deliveryQuantity","deliveryPercent","deliveryDataStatus","signalEligible","signalId","signalDate","signalPrice","closeHistory","dataStatus","1DPrice","1DReturn","3DPrice","3DReturn","5DPrice","5DReturn"]);
+async function publishSmartMoney(rows,url,client=axios){
+ const source=Array.isArray(rows)?rows:[];
+ const trackerRows=source.map(r=>SMART_MONEY_HEADERS.map(h=>clean(r[h])));
+ const historyRows=source.filter(r=>r.signalEligible===true).map(r=>SMART_MONEY_HEADERS.map(h=>clean(r[h])));
+ const tracker=await postSheet("SMART_MONEY_TRACKER",SMART_MONEY_HEADERS,trackerRows,url,client);
+ const response=await client.post(url,{action:"smart_money_upsert",sheet:"SMART_MONEY_HISTORY",headers:SMART_MONEY_HEADERS,rows:historyRows,timestamp:new Date().toISOString()},{timeout:120000,headers:{"Content-Type":"application/json"}});
+ const body=await parseSuccess(response,"smart_money_upsert");
+ return [tracker,{sheet:"SMART_MONEY_HISTORY",rowCount:body.rowCount??historyRows.length,success:true}];
+}
 async function publishResults(result,{url=process.env.GOOGLE_SHEET_WEBHOOK_URL,client=axios}={}) {
   if(!url)throw new Error("GOOGLE_SHEET_WEBHOOK_URL_MISSING");
   const scanRows=result.scannerRows.slice(0,LIMITS.SCANNER_ROWS).map(scannerRow);
@@ -89,7 +99,8 @@ async function publishResults(result,{url=process.env.GOOGLE_SHEET_WEBHOOK_URL,c
   writes.push(await postSheet(SHEETS.SCANNER,SCANNER_HEADERS,scanRows.map(r=>SCANNER_HEADERS.map(h=>clean(r[h]))),url,client));
   writes.push(await postSheet(SHEETS.EQUITY,SCANNER_HEADERS,equityRows.map(r=>SCANNER_HEADERS.map(h=>clean(r[h]))),url,client));
   writes.push(await postSheet(SHEETS.DASHBOARD,DASHBOARD_HEADERS,dashboardRows,url,client));
+  if(Array.isArray(result.smartMoneyRows))writes.push(...await publishSmartMoney(result.smartMoneyRows,url,client));
   writes.push(await postStatus(result.status,url,client));
   return writes;
 }
-module.exports={publishResults,scannerRow,dashboardRow,postSheet,postStatus,SCANNER_HEADERS};
+module.exports={publishResults,scannerRow,dashboardRow,postSheet,postStatus,publishSmartMoney,SMART_MONEY_HEADERS,SCANNER_HEADERS};
