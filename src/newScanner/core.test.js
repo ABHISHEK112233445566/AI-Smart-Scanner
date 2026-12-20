@@ -6,7 +6,7 @@ const {buildFnoUniverse,buildUniverse,parseCsvSymbols,findNiftyIndex}=require(".
 const {combineTimeframes,deriveUnderlyingLevels,calculateTechnicalEvidence}=require("./analysis");
 const {optionPremiumLevels,selectContract}=require("./options");
 const {validateCandidate,buildDailyRiskState,validateEntryPermission}=require("./risk");
-const {rankCandidates,dashboardRows,candidateScore,directionalConfidence}=require("./ranking");
+const {rankCandidates,dashboardRows,candidateScore,directionalConfidence,calculatePreMoveScore,entryReadinessScore}=require("./ranking");
 const {calculateSectorMomentum}=require("./runner");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
@@ -114,7 +114,7 @@ assert.ok(directionalConfidence(candidate)>0,"directional confidence must be cal
 const staleCandidate={...candidate,marketDataFresh:false,confidence:88};
 const staleRanked=rankCandidates([staleCandidate])[0];
 assert.equal(staleRanked.confidence,directionalConfidence(staleCandidate),"stale quotes must not overwrite analytical confidence");
-assert.equal(staleRanked.entryConfidence,45,"stale quotes must cap entry confidence, not directional confidence");
+assert.ok(staleRanked.entryConfidence<=45,"stale quotes must cap entry confidence, not directional confidence");
 
 
 const conflictingCandidate={...candidate,symbol:"CONFLICT",directionalAnalysis:{direction:"BULLISH",dataStatus:"VALID",bullScore:100,bearScore:0},timeframeAnalysis:{direction:"NEUTRAL",bullishTimeframes:2,bearishTimeframes:3,rows:[
@@ -152,6 +152,20 @@ assert.equal(isCompanyNewsRelevant("Paytm Shares Jump 7% to Multi-Year High of â
 assert.equal(isCompanyNewsRelevant("Dr. Reddy's Laboratories receives regulatory approval","DRREDDY"),true);
 assert.equal(isCompanyNewsRelevant("Radico Khaitan posts quarterly results","RADICO"),true);
 assert.equal(isCompanyNewsRelevant("Nifty rises as Paytm shares rally","NYKAA"),false);
-assert.equal(LIMITS.SCANNER_ROWS,20);
+
+const earlyPositioned={...candidate,symbol:"EARLY",marketDataFresh:true,smartMoney:{dataStatus:"VALID",direction:"BULLISH",preMoveScore:78,accumulationScore:78,distributionScore:10,relativeVolume:1.6,rangeContraction:0.7,distanceToBreakout:1.2,earlyEntryStatus:"EARLY"},timeframeAnalysis:{direction:"BULLISH",bullishTimeframes:4,bearishTimeframes:1,rows:[
+ {timeframe:"oneHour",dataStatus:"VALID",direction:"BULLISH",bullScore:85,bearScore:15,indicators:{rsi:62}},
+ {timeframe:"fifteenMinute",dataStatus:"VALID",direction:"BULLISH",bullScore:80,bearScore:20,indicators:{rsi:61}},
+ {timeframe:"fiveMinute",dataStatus:"VALID",direction:"NEUTRAL",bullScore:55,bearScore:45,indicators:{rsi:56,macd:1,macdSignal:0,latestVolume:1500,averageVolume:1000}}
+]}};
+assert.ok(calculatePreMoveScore(earlyPositioned)>=60,"pre-breakout positioning should receive a high pre-move score");
+assert.ok(entryReadinessScore(earlyPositioned)<80,"a weak 5m trigger must keep entry readiness below full confirmation");
+const rankedEarly=rankCandidates([earlyPositioned])[0];
+assert.equal(rankedEarly.trendConfidence,rankedEarly.confidence);
+assert.equal(rankedEarly.preMoveScore,rankedEarly.earlyMoveProbability);
+assert.ok(rankedEarly.entryConfidence<rankedEarly.trendConfidence,"trend strength and entry readiness must remain separate");
+const alreadyMoved={...earlyPositioned,smartMoney:{...earlyPositioned.smartMoney,earlyEntryStatus:"ALREADY_MOVED"}};
+assert.ok(calculatePreMoveScore(alreadyMoved)<calculatePreMoveScore(earlyPositioned),"late extended moves must lose pre-move score");
+\nassert.equal(LIMITS.SCANNER_ROWS,20);
 assert.deepEqual(DASHBOARD_HEADERS,["stock","stockPrice","optionType","strike","stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward","confidence","oiMood","volume","newsStatus","newsHeadline"]);
 console.log("NEW SCANNER CORE TESTS PASSED");
