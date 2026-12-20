@@ -7,7 +7,7 @@ const {calculateTechnicalEvidence,combineTimeframes,deriveUnderlyingLevels}=requ
 const {fetchNews,fetchUnderlyingOI}=require("./context");
 const {analyzeOption}=require("./options");
 const {validateCandidate}=require("./risk");
-const {rankCandidates,dashboardRows,directionalConfidence}=require("./ranking");
+const {rankCandidates,dashboardRows,directionalConfidence,entryReadinessScore}=require("./ranking");
 const {publishResults,postStatus}=require("./reporting");
 const {LIMITS}=require("./schema");
 const {analyzeSmartMoney,buildRelativeStrength,applyFuturesOI,smartMoneyRow,fetchFuturesOI}=require("./smartMoney");
@@ -126,13 +126,15 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
     const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
+    const entryConfidence=entryReadinessScore(enriched);
+    const optionContractUsable=enriched.optionContract?.valid===true&&Number(enriched.optionQuote?.ltp)>0;
+    const optionSetupValid=optionContractUsable&&enriched.optionPremiumSetup?.valid===true&&enriched.optionQuoteFresh===true&&enriched.optionCandlesFresh===true;
     const riskValidation=validateCandidate({...enriched,oi,news});
-    const optionContractUsable=option.optionContract?.valid===true&&Number(option.optionQuote?.ltp)>0;
-    const optionSetupValid=optionContractUsable&&option.optionPremiumSetup?.valid===true&&option.optionQuoteFresh===true&&option.optionCandlesFresh===true;
-    // Keep directional F&O candidates visible as WATCH when the option contract,
-    // quote, candle or risk gate is incomplete. Only a fully validated setup is TRADE.
-    const decision=riskValidation.passed&&optionSetupValid?"TRADE":"WATCH";
-    return {...enriched,riskValidation,decision,confidence:directionalConfidence({...enriched,timeframeAnalysis}),trendConfidence:directionalConfidence({...enriched,timeframeAnalysis}),entryConfidence:0};
+    if(entryConfidence<65)riskValidation.reasons.push("ENTRY_CONFIDENCE_BELOW_65");
+    // Early positioning remains visible as WATCH; execution requires independent
+    // intraday trigger, structural RR, fresh option data and entry readiness.
+    const decision=riskValidation.passed&&optionSetupValid&&entryConfidence>=65?"TRADE":"WATCH";
+    return {...enriched,riskValidation,decision,confidence:directionalConfidence({...enriched,timeframeAnalysis}),trendConfidence:directionalConfidence({...enriched,timeframeAnalysis}),entryConfidence};
   });
 
   const deepBySymbol=new Map(deepRows.map(r=>[r.symbol,r]));
