@@ -166,6 +166,7 @@ assert.equal(rankedEarly.preMoveScore,rankedEarly.earlyMoveProbability);
 assert.ok(rankedEarly.entryConfidence<rankedEarly.trendConfidence,"trend strength and entry readiness must remain separate");
 const alreadyMoved={...earlyPositioned,smartMoney:{...earlyPositioned.smartMoney,earlyEntryStatus:"ALREADY_MOVED"}};
 assert.ok(calculatePreMoveScore(alreadyMoved)<calculatePreMoveScore(earlyPositioned),"late extended moves must lose pre-move score");
-\nassert.equal(LIMITS.SCANNER_ROWS,20);
+
+assert.equal(LIMITS.SCANNER_ROWS,20);
 assert.deepEqual(DASHBOARD_HEADERS,["stock","stockPrice","optionType","strike","stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward","confidence","oiMood","volume","newsStatus","newsHeadline"]);
 console.log("NEW SCANNER CORE TESTS PASSED");
