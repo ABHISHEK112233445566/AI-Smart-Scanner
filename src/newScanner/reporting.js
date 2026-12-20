@@ -6,7 +6,7 @@ const {DASHBOARD_HEADERS,SHEETS,LIMITS}=require("./schema");
 const SCANNER_HEADERS=Object.freeze([
   "stock","stockPrice","previousClose","netChange","changePercent","volume",
   "oiMood","oiSentiment","oiChangePercent","oiPriceChangePercent",
-  "direction","confidence","entryConfidence","bullScore","bearScore","chartPattern","patternDirection","patternStatus",
+  "direction","confidence","trendConfidence","preMoveScore","earlyMoveProbability","entryConfidence","bullScore","bearScore","chartPattern","patternDirection","patternStatus",
   "marketStructureBreak","cpr","pivotLevels","indicators",
   "dailyStatus","fourHourStatus","oneHourStatus","fifteenMinuteStatus","fiveMinuteStatus",
   "stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward",
@@ -15,7 +15,7 @@ const SCANNER_HEADERS=Object.freeze([
   "optionVolume","optionOI","optionLiquidityConfirmed",
   "newsStatus","newsDirection","newsHeadline","newsSource","newsUrl",
   "decision","rejectionReasons","dataStatus","dataReason","timeframeAnalysis","indicatorEvidence",
-  "quoteTimestamp","scanTimestamp"
+  "quoteTimestamp","scanTimestamp","earlyEntryStatus","positioningPhase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","distanceToBreakout","distanceToBreakdown"
 ]);
 
 function clean(value) {
@@ -29,7 +29,7 @@ function scannerRow(r) {
   return {
     stock:r.symbol,stockPrice:q.ltp,previousClose:q.previousClose,netChange:q.netChange,changePercent:q.changePercent,
     volume:q.volume,oiMood:oi.mood,oiSentiment:oi.sentiment,oiChangePercent:oi.changePercent,oiPriceChangePercent:oi.priceChangePercent,
-    direction:a.direction,confidence:r.confidence,entryConfidence:r.entryConfidence,bullScore:a.bullScore,bearScore:a.bearScore,chartPattern:a.chartPattern,patternDirection:a.patternDirection,patternStatus:a.patternStatus,marketStructureBreak:a.structure?.structureBreak,cpr:a.structure?.cpr,pivotLevels:a.structure?.levels,indicators:a.indicators,
+    direction:a.direction,confidence:r.confidence,trendConfidence:r.trendConfidence,preMoveScore:r.preMoveScore,earlyMoveProbability:r.earlyMoveProbability,entryConfidence:r.entryConfidence,bullScore:a.bullScore,bearScore:a.bearScore,chartPattern:a.chartPattern,patternDirection:a.patternDirection,patternStatus:a.patternStatus,marketStructureBreak:a.structure?.structureBreak,cpr:a.structure?.cpr,pivotLevels:a.structure?.levels,indicators:a.indicators,
     dailyStatus:r.candles?.daily?.status,fourHourStatus:r.candles?.fourHour?.status,oneHourStatus:r.candles?.oneHour?.status,fifteenMinuteStatus:r.candles?.fifteenMinute?.status,fiveMinuteStatus:r.candles?.fiveMinute?.status,
     stockEntryPrice:s.entry,stockStopLossPrice:s.stopLoss,stockTargetPrice:s.target,riskReward:s.riskReward,
     optionType:o.side,strike:o.strike,optionExpiry:o.expiry,optionSymbol:o.tradingSymbol,optionInstrumentKey:o.instrumentKey,optionLTP:r.optionQuote?.ltp,
@@ -37,7 +37,7 @@ function scannerRow(r) {
     optionVolume:r.optionQuote?.volume,optionOI:r.optionQuote?.oi,optionLiquidityConfirmed:r.optionLiquidityConfirmed,
     newsStatus:news.status,newsDirection:news.direction,newsHeadline:news.headline,newsSource:news.source,newsUrl:news.url,
     decision:r.decision,rejectionReasons:(r.riskValidation?.reasons||[]).join("|"),dataStatus:r.dataStatus,dataReason:r.dataReason,
-    timeframeAnalysis:r.timeframeAnalysis,indicatorEvidence:a,quoteTimestamp:q.timestamp,scanTimestamp:r.scanTimestamp
+    timeframeAnalysis:r.timeframeAnalysis,indicatorEvidence:a,quoteTimestamp:q.timestamp,scanTimestamp:r.scanTimestamp,earlyEntryStatus:r.smartMoney?.earlyEntryStatus,positioningPhase:r.smartMoney?.phase,accumulationScore:r.smartMoney?.accumulationScore,distributionScore:r.smartMoney?.distributionScore,relativeVolume:r.smartMoney?.relativeVolume,volumePressure:r.smartMoney?.volumePressure,obvFlow:r.smartMoney?.obvFlow,rangeContraction:r.smartMoney?.rangeContraction,distanceToBreakout:r.smartMoney?.distanceToBreakout,distanceToBreakdown:r.smartMoney?.distanceToBreakdown
   };
 }
 function dashboardRow(r) {
