@@ -125,18 +125,19 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const marketDataFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
     const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
-    const riskValidation=validateCandidate({...option,oi,news});
+    const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
+    const riskValidation=validateCandidate({...enriched,oi,news});
     const optionContractUsable=option.optionContract?.valid===true&&Number(option.optionQuote?.ltp)>0;
     const optionSetupValid=optionContractUsable&&option.optionPremiumSetup?.valid===true&&option.optionQuoteFresh===true&&option.optionCandlesFresh===true;
     // Keep directional F&O candidates visible as WATCH when the option contract,
     // quote, candle or risk gate is incomplete. Only a fully validated setup is TRADE.
     const decision=riskValidation.passed&&optionSetupValid?"TRADE":"WATCH";
-    return {...option,riskValidation,decision,confidence:directionalConfidence({...option,timeframeAnalysis}),entryConfidence:0};
+    return {...enriched,riskValidation,decision,confidence:directionalConfidence({...enriched,timeframeAnalysis}),trendConfidence:directionalConfidence({...enriched,timeframeAnalysis}),entryConfidence:0};
   });
 
   const deepBySymbol=new Map(deepRows.map(r=>[r.symbol,r]));
   const equityRows=dailyRows.filter(r=>r.inNifty500).map(r=>deepBySymbol.get(r.symbol)||{
-    ...r,decision:"WATCH",confidence:directionalConfidence(r),entryConfidence:0,
+    ...r,decision:"WATCH",confidence:directionalConfidence(r),trendConfidence:directionalConfidence(r),entryConfidence:0,
     deepAnalysisStatus:"NOT_SELECTED_FOR_DEEP_ANALYSIS"
   });
   for(const row of equityRows) row.smartMoney=smartMoneyBySymbol.get(row.symbol)||null;
