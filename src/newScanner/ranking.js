@@ -17,8 +17,7 @@ function directionalEdge(row) {
     const w = weights[frame.timeframe] || 1;
     const bull = Number(frame.bullScore ?? 0), bear = Number(frame.bearScore ?? 0);
     const edge = frame.direction === "BULLISH" ? bull - bear : bear - bull;
-    const signed = direction === "BULLISH" ? edge : -edge;
-    total += signed * w;
+    total += (direction === "BULLISH" ? edge : -edge) * w;
     weightTotal += w;
   }
   return weightTotal ? total / weightTotal : 0;
@@ -45,28 +44,76 @@ function directionalConfidence(row) {
     total += Math.max(-100, Math.min(100, signed)) * w;
     weightTotal += w;
   }
-  // This is analytical directional confidence only. Quote freshness and entry
-  // permission are reported separately and must never rewrite this score.
   return Math.max(0, Math.min(100, Math.round(50 + (weightTotal ? total / weightTotal : 0) / 2)));
 }
 
+function frameFor(row, timeframe) {
+  return (row?.timeframeAnalysis?.rows || []).find(x => x?.timeframe === timeframe && x?.dataStatus === "VALID") || null;
+}
+function directionAligned(direction, frame) {
+  return Boolean(frame && frame.direction === direction);
+}
+function calculatePreMoveScore(row) {
+  const direction = row?.directionalAnalysis?.direction;
+  const m = row?.smartMoney || {};
+  if (!["BULLISH", "BEARISH"].includes(direction)) return 0;
+  const smartDirectionMatches = m.direction === direction;
+  const raw = Number(m.preMoveScore ?? Math.max(m.accumulationScore || 0, m.distributionScore || 0));
+  let score = smartDirectionMatches ? raw * 0.65 : raw * 0.25;
+  const relativeVolume = Number(m.relativeVolume);
+  if (Number.isFinite(relativeVolume)) score += Math.max(0, Math.min(10, (relativeVolume - 0.8) * 12));
+  if (Number(m.rangeContraction) > 0 && Number(m.rangeContraction) < 0.85) score += 8;
+  if (Number.isFinite(Number(m.distanceToBreakout)) && direction === "BULLISH" &&
+      Number(m.distanceToBreakout) >= 0 && Number(m.distanceToBreakout) <= 2.5) score += 8;
+  if (Number.isFinite(Number(m.distanceToBreakdown)) && direction === "BEARISH" &&
+      Number(m.distanceToBreakdown) >= 0 && Number(m.distanceToBreakdown) <= 2.5) score += 8;
+  if (m.earlyEntryStatus === "ALREADY_MOVED") score -= 25;
+  if (m.dataStatus !== "VALID") score = Math.min(score, 35);
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+function entryReadinessScore(row) {
+  const direction = row?.directionalAnalysis?.direction;
+  if (!["BULLISH", "BEARISH"].includes(direction)) return 0;
+  const five = frameFor(row, "fiveMinute");
+  const fifteen = frameFor(row, "fifteenMinute");
+  const oneHour = frameFor(row, "oneHour");
+  let score = 15;
+  if (directionAligned(direction, oneHour)) score += 12;
+  if (directionAligned(direction, fifteen)) score += 12;
+  if (directionAligned(direction, five)) score += 15;
+  const trigger = direction === "BULLISH" ? "BULLISH_BOS" : "BEARISH_BOS";
+  if ([five, fifteen].some(f => f?.structure?.structureBreak === trigger)) score += 18;
+  const fast = five?.indicators || {};
+  const macdAligned = direction === "BULLISH"
+    ? Number(fast.macd) > Number(fast.macdSignal)
+    : Number(fast.macd) < Number(fast.macdSignal);
+  if (Number.isFinite(Number(fast.macd)) && Number.isFinite(Number(fast.macdSignal)) && macdAligned) score += 8;
+  const volume = Number(fast.latestVolume), average = Number(fast.averageVolume);
+  if (volume > 0 && average > 0 && volume >= average * 1.2) score += 8;
+  if (row?.underlyingLevels?.valid === true) score += 8;
+  if (row?.optionPremiumSetup?.valid === true && row?.optionQuoteFresh === true && row?.optionCandlesFresh === true) score += 8;
+
+  const rsi = Number(fast.rsi ?? fifteen?.indicators?.rsi);
+  if (Number.isFinite(rsi) && (direction === "BULLISH" ? rsi >= 75 : rsi <= 25)) score -= 18;
+  const smart = row?.smartMoney || {};
+  if (smart.earlyEntryStatus === "ALREADY_MOVED") score -= 15;
+  if (row?.marketDataFresh === false) score = Math.min(score, 45);
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
 function candidateScore(row) {
-  const a = row.directionalAnalysis || {};
+  const direction = row?.directionalAnalysis?.direction;
   const edge = Math.max(0, Math.min(100, directionalEdge(row)));
-  const direction = a.direction;
-  const oi = row.oi || {};
+  const oi = row?.oi || {};
   const oiMood = String(oi.mood || oi.sentiment || "").toUpperCase();
   const oiConflict = direction === "BULLISH"
     ? /BEARISH|SHORT_BUILDUP|LONG_UNWINDING/.test(oiMood)
     : direction === "BEARISH" && /BULLISH|LONG_BUILDUP|SHORT_COVERING/.test(oiMood);
-  const rr = Number(row.optionPremiumSetup?.riskReward) || 0;
-  const rrPoints = Math.min(5, Math.max(0, rr * 2));
-  const volume = Number(row.quote?.volume) || 0;
-  const volumePoints = volume > 0 ? Math.min(3, Math.log10(volume)) : 0;
-  let score = edge * 0.75 + rrPoints + volumePoints;
+  let score = entryReadinessScore(row) * 0.65 + edge * 0.2 + calculatePreMoveScore(row) * 0.15;
   if (oiConflict) score -= 12;
   if (oiMood === "UNKNOWN" || !oiMood) score -= 3;
-  if (row.marketDataFresh === false) score = Math.min(score, 45);
+  if (row?.marketDataFresh === false) score = Math.min(score, 45);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -91,14 +138,14 @@ function rankCandidates(rows) {
     r.directionalAnalysis?.dataStatus==="VALID" &&
     ["TRADE","WATCH"].includes(r.decision)
   );
-  const sorted=candidates.map(r=>({
-    ...r,
-    confidence: directionalConfidence(r),
-    entryConfidence: candidateScore(r),
-    rankingScore: candidateScore(r)
-  }))
-    .sort((a,b)=>b.entryConfidence-a.entryConfidence||
-      (Number(b.optionPremiumSetup?.riskReward)||0)-(Number(a.optionPremiumSetup?.riskReward)||0));
+  const sorted=candidates.map(r=>{
+    const preMoveScore=calculatePreMoveScore(r);
+    const entryConfidence= candidateScore(r);
+    return {...r,confidence:directionalConfidence(r),trendConfidence:directionalConfidence(r),
+      preMoveScore,earlyMoveProbability:preMoveScore,entryConfidence,rankingScore:entryConfidence};
+  }).sort((a,b)=>b.rankingScore-a.rankingScore||
+    b.preMoveScore-a.preMoveScore||
+    (Number(b.optionPremiumSetup?.riskReward)||0)-(Number(a.optionPremiumSetup?.riskReward)||0));
   const selected=sorted.slice(0,LIMITS.SCANNER_ROWS);
   const nifty=sorted.find(r=>(r.isNiftyIndex===true||String(r.symbol).toUpperCase()==="NIFTY")&&validatedUnderlyingStructure(r));
   if(nifty&&!selected.some(r=>r.symbol===nifty.symbol)){
@@ -120,4 +167,4 @@ function dashboardRows(rows) {
   }
   return selected;
 }
-module.exports={candidateScore,directionalConfidence,rankCandidates,dashboardRows,validatedUnderlyingStructure,directionalEdge};
+module.exports={candidateScore,directionalConfidence,rankCandidates,dashboardRows,validatedUnderlyingStructure,directionalEdge,calculatePreMoveScore,entryReadinessScore};
