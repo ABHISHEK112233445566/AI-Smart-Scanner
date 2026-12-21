@@ -98,7 +98,7 @@ function entryReadinessScore(row) {
   if (Number.isFinite(rsi) && (direction === "BULLISH" ? rsi >= 75 : rsi <= 25)) score -= 18;
   const smart = row?.smartMoney || {};
   if (smart.earlyEntryStatus === "ALREADY_MOVED") score -= 15;
-  if (row?.marketDataFresh === false) score = Math.min(score, 45);
+  if (row?.marketDataFresh === false || row?.entryCandlesFresh === false) score = Math.min(score, 45);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -113,7 +113,7 @@ function candidateScore(row) {
   let score = entryReadinessScore(row) * 0.65 + edge * 0.2 + calculatePreMoveScore(row) * 0.15;
   if (oiConflict) score -= 12;
   if (oiMood === "UNKNOWN" || !oiMood) score -= 3;
-  if (row?.marketDataFresh === false) score = Math.min(score, 45);
+  if (row?.marketDataFresh === false || row?.entryCandlesFresh === false) score = Math.min(score, 45);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
