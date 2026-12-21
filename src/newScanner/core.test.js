@@ -2,6 +2,7 @@
 
 const assert=require("node:assert/strict");
 const {validateQuote,validCandle}=require("./normalize");
+const {quoteForKey}=require("./marketData");
 const {buildFnoUniverse,buildUniverse,parseCsvSymbols,findNiftyIndex}=require("./universe");
 const {combineTimeframes,deriveUnderlyingLevels,calculateTechnicalEvidence}=require("./analysis");
 const {optionPremiumLevels,selectContract}=require("./options");
@@ -17,6 +18,9 @@ assert.ok(Math.abs(quote.netChange-85.4)<1e-9);
 assert.equal(validateQuote({ltp:197,close:197}).previousClose,null);
 assert.equal(validateQuote({ltp:197,previousClose:195}).netChange,2);
 assert.equal(quote.valid,true);
+assert.equal(quoteForKey({"NSE_EQ|ABC":{last_price:10}},"NSE_EQ|ABC","ABC").last_price,10);
+assert.equal(quoteForKey({"NSE_EQ|OTHER":{last_price:10}},"NSE_EQ|ABC","ABC"),null);
+assert.equal(quoteForKey({"0":{last_price:10}},"NSE_EQ|ABC","ABC",true).last_price,10);
 assert.equal(validateQuote({ltp:0}).valid,false);
 assert.equal(validCandle({time:"2026-11-10",open:10,high:12,low:9,close:11,volume:100}),true);
 assert.equal(validCandle({time:"2026-11-10",open:10,high:8,low:9,close:11,volume:100}),false);
@@ -69,6 +73,9 @@ assert.equal(breakdownLevels.valid,false);
 assert.equal(breakdownLevels.stopLoss,105);
 assert.equal(breakdownLevels.target,70);
 assert.equal(breakdownLevels.riskReward,0.4);
+const staleEntry=validateCandidate({dataStatus:"VALID",quote:{previousClose:10},marketDataFresh:true,entryCandlesFresh:false,tradeWindowOpen:true,directionalAnalysis:{direction:"BULLISH",indicators:{latestVolume:100,averageVolume:100},rows:[]},underlyingLevels:{valid:true,riskReward:2},optionStatus:"VALID",timeframeAnalysis:{direction:"BULLISH",bullishTimeframes:4,bearishTimeframes:0,rows:[]},optionQuoteFresh:true,optionCandlesFresh:true,oi:{dataStatus:"VALID"},news:{status:"NO_MAJOR_NEWS"}});
+assert.ok(staleEntry.reasons.includes("UNDERLYING_INTRADAY_CANDLES_STALE_OR_MISSING"));
+assert.equal(staleEntry.passed,false);
 const fartherTargetLevels=deriveUnderlyingLevels({direction:"BULLISH",structure:{latestClose:100,nearestSupport:98,nearestResistance:101,support20:90,resistance20:106,support:85,resistance:110}});
 assert.equal(fartherTargetLevels.valid,true,"select a farther real resistance when the nearest one cannot meet minimum RR");
 assert.equal(fartherTargetLevels.stopLoss,98);
