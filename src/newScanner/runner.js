@@ -113,7 +113,13 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const analyses={daily:stock.directionalAnalysis};
     for(const frame of ["fourHour","oneHour","fifteenMinute","fiveMinute"]){
       const item=deep.candles?.[frame];
-      analyses[frame]=item?.status==="VALID"?calculateTechnicalEvidence(item.candles,{currentPrice:stock.quote?.ltp}):{direction:"UNKNOWN",dataStatus:item?.status||"MISSING"};
+      if(item?.status!=="VALID") {
+        analyses[frame]={direction:"UNKNOWN",dataStatus:item?.status||"MISSING"};
+      } else if(item.freshnessStatus!=="FRESH") {
+        analyses[frame]={direction:"UNKNOWN",dataStatus:"STALE",reason:"LATEST_"+frame.toUpperCase()+"_CANDLE_STALE",candleAgeMs:item.candleAgeMs};
+      } else {
+        analyses[frame]=calculateTechnicalEvidence(item.candles,{currentPrice:stock.quote?.ltp});
+      }
     }
     const timeframeAnalysis=combineTimeframes(analyses);
     const underlyingLevels=deriveUnderlyingLevels({...stock.directionalAnalysis,timeframeAnalysis},stock.quote?.ltp);
@@ -122,8 +128,10 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const oi={...oiResult};
     delete oi.contracts;
     const timestamp=stock.quote.timestamp;
-    const marketDataFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
-    const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
+    const underlyingQuoteFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp>=0&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
+    const entryCandlesFresh=["oneHour","fifteenMinute","fiveMinute"].every(key=>deep.candles?.[key]?.status==="VALID"&&deep.candles?.[key]?.freshnessStatus==="FRESH");
+    const marketDataFresh=underlyingQuoteFresh;
+    const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,underlyingQuoteFresh,entryCandlesFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
     const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
     const entryConfidence=entryReadinessScore(enriched);

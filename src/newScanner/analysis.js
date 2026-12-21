@@ -69,7 +69,8 @@ function calculateTechnicalEvidence(candles, options={}) {
   const recent = valid.slice(-30), swingHigh = Math.max(...recent.map(c=>c.high)), swingLow = Math.min(...recent.map(c=>c.low));
   const prior = valid.at(-2) || valid.at(-1), pivot=(prior.high+prior.low+prior.close)/3, bc=(prior.high+prior.low)/2, tc=2*pivot-bc;
   const previous20=valid.slice(-21,-1), resistance20=previous20.length?Math.max(...previous20.map(c=>c.high)):null, support20=previous20.length?Math.min(...previous20.map(c=>c.low)):null;
-  const structureBreak=latest>resistance20?"BULLISH_BOS":latest<support20?"BEARISH_BOS":"NO_CONFIRMED_BOS";
+  const structurePrice=previous;
+  const structureBreak=structurePrice>resistance20?"BULLISH_BOS":structurePrice<support20?"BEARISH_BOS":"NO_CONFIRMED_BOS";
   const localHighs=[],localLows=[];
   for(let i=Math.max(2,valid.length-35);i<valid.length-2;i++){
     if(valid[i].high>valid[i-1].high&&valid[i].high>=valid[i+1].high)localHighs.push({index:i,price:valid[i].high});
@@ -81,17 +82,17 @@ function calculateTechnicalEvidence(candles, options={}) {
     chartPattern="DOUBLE_TOP";patternDirection="BEARISH";
     const necklineCandles=valid.slice(highs[0].index+1,highs[1].index);
     const neckline=necklineCandles.length?Math.min(...necklineCandles.map(c=>c.low)):null;
-    patternStatus=neckline!==null&&latest<neckline?"CONFIRMED":"BUILDING";
+    patternStatus=neckline!==null&&previous<neckline?"CONFIRMED":"BUILDING";
   } else if(lows.length===2&&lows[1].index-lows[0].index>=4&&Math.abs(lows[1].price-lows[0].price)/Math.max(lows[0].price,lows[1].price)<=.012){
     chartPattern="DOUBLE_BOTTOM";patternDirection="BULLISH";
     const necklineCandles=valid.slice(lows[0].index+1,lows[1].index);
     const neckline=necklineCandles.length?Math.max(...necklineCandles.map(c=>c.high)):null;
-    patternStatus=neckline!==null&&latest>neckline?"CONFIRMED":"BUILDING";
+    patternStatus=neckline!==null&&previous>neckline?"CONFIRMED":"BUILDING";
   }
   else if(highs.length===2&&lows.length===2){const lowerHigh=highs[1].price<highs[0].price, higherLow=lows[1].price>lows[0].price;if(lowerHigh&&higherLow){chartPattern="SYMMETRICAL_TRIANGLE";patternDirection="NEUTRAL";patternStatus="BUILDING";}}
   const nearestSupport=localLows.map(x=>x.price).filter(x=>x>0&&x<latest).sort((a,b)=>b-a)[0]??null;
   const nearestResistance=localHighs.map(x=>x.price).filter(x=>x>latest).sort((a,b)=>a-b)[0]??null;
-  const structure = { support: swingLow, resistance: swingHigh, support20, resistance20, nearestSupport, nearestResistance, latestClose: latest, previousClose: previous, structureBreak, pivot, cpr:{bc,tc}, levels:{r1:2*pivot-prior.low,s1:2*pivot-prior.high,r2:pivot+(prior.high-prior.low),s2:pivot-(prior.high-prior.low)} };
+  const structure = { support: swingLow, resistance: swingHigh, support20, resistance20, nearestSupport, nearestResistance, latestClose: latest, previousClose: previous, confirmedClose:structurePrice, structureBreak, pivot, cpr:{bc,tc}, levels:{r1:2*pivot-prior.low,s1:2*pivot-prior.high,r2:pivot+(prior.high-prior.low),s2:pivot-(prior.high-prior.low)} };
   return {
     dataStatus: "VALID", direction, bullScore, bearScore, confidence: Math.max(bullScore,bearScore),
     indicators: { ema20:ema(20),ema50:ema(50),ema100:ema(100),ema200:ema(200),rsi,macd:macd?.MACD??null,macdSignal:macd?.signal??null,adx:adx?.adx??null,atr,bollinger,mfi,obv:obv.at(-1)??null,obvTrend,vwap,averageVolume:avgVol,latestVolume },
