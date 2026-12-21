@@ -65,7 +65,7 @@ async function fetchStockSnapshot(stock, broker, keyMap) {
       raw: quote,
       ltp: quote?.last_price ?? quote?.ltp,
       netChange: quote?.net_change ?? quote?.netChange,
-      previousClose: quote?.previous_close ?? quote?.previousClose
+      previousClose: quote?.prev_close_price ?? quote?.previous_close ?? quote?.previousClose ?? quote?.ohlc?.close
     });
     return { ...stock, instrumentKey, quote: normalized, dataStatus: normalized.valid && normalized.previousClose ? "VALID" : "PARTIAL", dataReason: normalized.reason };
   } catch (error) {
@@ -83,7 +83,7 @@ async function fetchSnapshots(stocks, broker, instruments, options={}) {
         ...raw,raw,
         ltp:raw?.last_price??raw?.ltp,
         netChange:raw?.net_change??raw?.netChange,
-        previousClose:raw?.previous_close??raw?.previousClose??raw?.prev_close??raw?.ohlc?.close
+        previousClose:raw?.prev_close_price??raw?.previous_close??raw?.previousClose??raw?.prev_close??raw?.ohlc?.close
       });
       if(!quote.valid)throw new Error(quote.reason||"INVALID_FALLBACK_QUOTE");
       return {...item.row,instrumentKey:item.key,quote,dataStatus:quote.previousClose?"VALID":"PARTIAL",dataReason:"SINGLE_QUOTE_FALLBACK_AFTER_"+reason};
@@ -122,7 +122,7 @@ async function fetchSnapshots(stocks, broker, instruments, options={}) {
         for(const item of keyed) {
           const raw=quoteForKey(data,item.key,item.row.symbol,false);
           if(!raw){output.push(await fetchSingleFallback(item,"QUOTE_NOT_RETURNED"));continue;}
-          const quote=validateQuote({...raw,raw,last_price:raw.last_price,net_change:raw.net_change,previous_close:raw.previous_close??raw.ohlc?.close});
+          const quote=validateQuote({...raw,raw,last_price:raw.last_price,net_change:raw.net_change,previous_close:raw.prev_close_price??raw.previous_close??raw.ohlc?.close});
           if(!quote.valid){output.push(await fetchSingleFallback(item,"INVALID_BATCH_QUOTE"));continue;}
           output.push({...item.row,instrumentKey:item.key,quote,dataStatus:quote.previousClose?"VALID":"PARTIAL",dataReason:quote.reason});
         }
