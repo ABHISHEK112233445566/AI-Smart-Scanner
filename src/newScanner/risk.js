@@ -9,7 +9,7 @@ const NO_REENTRY_AFTER_EXIT=true;
 function classifyEntryQuality(row={}) {
   const direction=row?.directionalAnalysis?.direction;
   const price=positive(row?.quote?.ltp);
-  if(!price||!["BULLISH","BEARISH"].includes(direction)||row?.marketDataFresh!==true)
+  if(!price||!["BULLISH","BEARISH"].includes(direction)||row?.marketDataFresh!==true||row?.entryCandlesFresh!==true)
     return {label:"WAIT_FOR_CONFIRMATION",reason:"FRESH_DIRECTIONAL_QUOTE_REQUIRED",nearestTargetDistance:null};
 
   const frames=row?.timeframeAnalysis?.rows||[];
@@ -64,6 +64,7 @@ function validateCandidate(row) {
   if(row?.dataStatus!=="VALID") reasons.push("UNDERLYING_QUOTE_NOT_VALID");
   if(row?.quote?.previousClose===null) reasons.push("PREVIOUS_CLOSE_UNAVAILABLE");
   if(row?.marketDataFresh!==true) reasons.push("UNDERLYING_QUOTE_STALE_OR_MARKET_CLOSED");
+  if(row?.entryCandlesFresh!==true) reasons.push("UNDERLYING_INTRADAY_CANDLES_STALE_OR_MISSING");
   if(row?.tradeWindowOpen!==true) reasons.push("OUTSIDE_APPROVED_TRADE_WINDOW");
   const latestVolume=Number(row?.directionalAnalysis?.indicators?.latestVolume)||0;
   const averageVolume=Number(row?.directionalAnalysis?.indicators?.averageVolume)||0;
