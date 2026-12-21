@@ -131,7 +131,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const underlyingQuoteFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp>=0&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
     const entryCandlesFresh=["oneHour","fifteenMinute","fiveMinute"].every(key=>deep.candles?.[key]?.status==="VALID"&&deep.candles?.[key]?.freshnessStatus==="FRESH");
     const marketDataFresh=underlyingQuoteFresh;
-    const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,timeframeAnalysis,news,oi,marketDataFresh,underlyingQuoteFresh,entryCandlesFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
+    const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,underlyingQuoteFresh,entryCandlesFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
     const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
     const entryConfidence=entryReadinessScore(enriched);
