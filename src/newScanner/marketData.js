@@ -2,7 +2,24 @@
 
 const { TIMEFRAMES, LIMITS } = require("./schema");
 const axios=require("axios");
-const { normalizeCandle, validateQuote, symbol } = require("./normalize");
+const { normalizeCandle, validateQuote, symbol, parseTimestamp } = require("./normalize");
+
+function quoteForKey(data, instrumentKey, stockSymbol, allowSingleResult=false) {
+  if (!data || typeof data !== "object") return null;
+  const entries=Object.entries(data);
+  const exact=data[instrumentKey]||data[encodeURIComponent(instrumentKey)];
+  if(exact)return exact;
+  const wanted=String(instrumentKey||"").replace(/:/g,"|").toUpperCase();
+  const wantedSymbol=symbol(stockSymbol);
+  for(const [responseKey,quote] of entries) {
+    const candidates=[responseKey,quote?.instrument_token,quote?.instrument_key,quote?.instrumentKey,quote?.instrumentToken]
+      .filter(Boolean).map(x=>String(x).replace(/:/g,"|").toUpperCase());
+    if(candidates.includes(wanted))return quote;
+    const returnedSymbol=symbol(quote?.symbol??quote?.trading_symbol??quote?.tradingSymbol);
+    if(wantedSymbol&&returnedSymbol===wantedSymbol)return quote;
+  }
+  return allowSingleResult&&entries.length===1?entries[0][1]:null;
+}
 
 function instrumentKeyMap(instruments) {
   const map = new Map();
@@ -42,7 +59,7 @@ async function fetchStockSnapshot(stock, broker, keyMap) {
   try {
     const raw = await broker.getQuote(instrumentKey);
     const data = raw?.data ?? {};
-    const quote = data[instrumentKey] ?? Object.values(data)[0] ?? raw;
+    const quote = quoteForKey(data,instrumentKey,stock.symbol,true) ?? raw;
     const normalized = validateQuote({
       ...quote,
       raw: quote,
@@ -61,7 +78,7 @@ async function fetchSnapshots(stocks, broker, instruments, options={}) {
     try {
       const response=await broker.getQuote(item.key);
       const data=response?.data??{};
-      const raw=data[item.key]??Object.values(data)[0]??response;
+      const raw=quoteForKey(data,item.key,item.row.symbol,true)??response;
       const quote=validateQuote({
         ...raw,raw,
         ltp:raw?.last_price??raw?.ltp,
@@ -103,7 +120,7 @@ async function fetchSnapshots(stocks, broker, instruments, options={}) {
         });
         const data=response?.data?.data||{};
         for(const item of keyed) {
-          const raw=data[item.key]||data[encodeURIComponent(item.key)]||Object.entries(data).find(([k])=>decodeURIComponent(k)===item.key)?.[1];
+          const raw=quoteForKey(data,item.key,item.row.symbol,false);
           if(!raw){output.push(await fetchSingleFallback(item,"QUOTE_NOT_RETURNED"));continue;}
           const quote=validateQuote({...raw,raw,last_price:raw.last_price,net_change:raw.net_change,previous_close:raw.previous_close??raw.ohlc?.close});
           if(!quote.valid){output.push(await fetchSingleFallback(item,"INVALID_BATCH_QUOTE"));continue;}
@@ -126,10 +143,15 @@ async function fetchCandles(stock, broker, timeframes = TIMEFRAMES) {
       const raw = await broker.getHistoricalData(stock.instrumentKey, frame.interval, { includeLiveQuote: false });
       const candles = (Array.isArray(raw) ? raw : []).map(normalizeCandle).filter(Boolean).sort((a,b)=>new Date(a.time)-new Date(b.time));
       const minimum = frame.key === "daily" ? LIMITS.MIN_DAILY_CANDLES : LIMITS.MIN_INTRADAY_CANDLES;
+      const lastCandleTimestamp=candles.length?parseTimestamp(candles.at(-1).time):null;
+      const candleAgeMs=lastCandleTimestamp===null?null:Date.now()-lastCandleTimestamp;
+      const freshnessLimits={fiveMinute:12*60*1000,fifteenMinute:30*60*1000,oneHour:90*60*1000,fourHour:300*60*1000,daily:48*60*60*1000};
+      const maxAgeMs=freshnessLimits[frame.key]??30*60*1000;
+      const freshnessStatus=lastCandleTimestamp!==null&&candleAgeMs>=0&&candleAgeMs<=maxAgeMs?"FRESH":"STALE";
       results[frame.key] = {
         interval: frame.interval, candles, count: candles.length,
         status: candles.length >= minimum ? "VALID" : "INSUFFICIENT_HISTORY",
-        required: minimum
+        required: minimum,lastCandleTimestamp,candleAgeMs,maxAgeMs,freshnessStatus
       };
     } catch (error) {
       results[frame.key] = { interval: frame.interval, candles: [], count: 0, status: "FAILED", required: frame.key === "daily" ? LIMITS.MIN_DAILY_CANDLES : LIMITS.MIN_INTRADAY_CANDLES, error: error?.message || String(error) };
@@ -137,4 +159,4 @@ async function fetchCandles(stock, broker, timeframes = TIMEFRAMES) {
   }
   return { ...stock, candles: results };
 }
-module.exports = { instrumentKeyMap, mapLimit, fetchStockSnapshot, fetchSnapshots, fetchCandles };
+module.exports = { instrumentKeyMap, mapLimit, quoteForKey, fetchStockSnapshot, fetchSnapshots, fetchCandles };
