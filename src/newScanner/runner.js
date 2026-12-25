@@ -9,7 +9,8 @@ const {analyzeOption}=require("./options");
 const {validateCandidate}=require("./risk");
 const {rankCandidates,dashboardRows,directionalConfidence,entryReadinessScore}=require("./ranking");
 const {publishResults,postStatus}=require("./reporting");
-const {LIMITS}=require("./schema");\nconst {calculateTimeAdjustedVolume,currentSessionVolume}=require("./volume");
+const {LIMITS}=require("./schema");
+const {calculateTimeAdjustedVolume,currentSessionVolume}=require("./volume");
 const {analyzeSmartMoney,buildRelativeStrength,applyFuturesOI,smartMoneyRow,fetchFuturesOI}=require("./smartMoney");
 
 function marketIsOpen(now=new Date()) {
@@ -115,7 +116,10 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
       const item=deep.candles?.[frame];
       analyses[frame]=item?.status==="VALID"?calculateTechnicalEvidence(item.candles,{currentPrice:stock.quote?.ltp}):{direction:"UNKNOWN",dataStatus:item?.status||"MISSING"};
     }
-    const timeframeAnalysis=combineTimeframes(analyses);\n    const volumeCandles=deep.candles?.fiveMinute?.candles||[];\n    const sessionVolume=currentSessionVolume(volumeCandles);\n    const volumeConfirmation=calculateTimeAdjustedVolume(volumeCandles,sessionVolume,new Date());
+    const timeframeAnalysis=combineTimeframes(analyses);
+    const volumeCandles=deep.candles?.fiveMinute?.candles||[];
+    const sessionVolume=currentSessionVolume(volumeCandles);
+    const volumeConfirmation=calculateTimeAdjustedVolume(volumeCandles,sessionVolume,new Date());
     const underlyingLevels=deriveUnderlyingLevels({...stock.directionalAnalysis,timeframeAnalysis},stock.quote?.ltp);
     const [news,oiResult]=await Promise.all([fetchNews(stock.symbol),fetchUnderlyingOI(stock,broker)]);
     const optionContracts=oiResult.contracts;
@@ -158,7 +162,9 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     rejected:deepRows.length-ranked.length,
     optionContractCount:deepRows.filter(r=>r.optionContract?.valid===true).length,
     optionQuoteCount:deepRows.filter(r=>Number(r.optionQuote?.ltp)>0).length,
-    optionSetupCount:deepRows.filter(r=>r.optionPremiumSetup?.valid===true).length,\n    volumeConfirmedCount:deepRows.filter(r=>r.volumeConfirmation?.eligible===true).length,\n    volumeRejectedCount:deepRows.filter(r=>r.volumeConfirmation?.eligible!==true).length,
+    optionSetupCount:deepRows.filter(r=>r.optionPremiumSetup?.valid===true).length,
+    volumeConfirmedCount:deepRows.filter(r=>r.volumeConfirmation?.eligible===true).length,
+    volumeRejectedCount:deepRows.filter(r=>r.volumeConfirmation?.eligible!==true).length,
     optionRejectReasons:Object.entries(deepRows.reduce((m,r)=>{const k=r.optionReason||r.optionPremiumSetup?.reason||"UNKNOWN";m[k]=(m[k]||0)+1;return m;},{})).sort((a,b)=>b[1]-a[1]).slice(0,10),
     errors,elapsedMs:Date.now()-started,
     lastScanTime:new Date().toISOString(),marketOpen:marketIsOpen(),tradeWindowOpen:tradeWindowOpen(),istDate:currentIstDate(),
