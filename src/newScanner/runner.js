@@ -10,7 +10,7 @@ const {validateCandidate}=require("./risk");
 const {rankCandidates,dashboardRows,directionalConfidence,entryReadinessScore}=require("./ranking");
 const {publishResults,postStatus}=require("./reporting");
 const {LIMITS}=require("./schema");
-const {calculateTimeAdjustedVolume,currentSessionVolume}=require("./volume");
+const {calculateTimeAdjustedVolume}=require("./volume");
 const {analyzeSmartMoney,buildRelativeStrength,applyFuturesOI,smartMoneyRow,fetchFuturesOI}=require("./smartMoney");
 
 function marketIsOpen(now=new Date()) {
@@ -118,8 +118,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     }
     const timeframeAnalysis=combineTimeframes(analyses);
     const volumeCandles=deep.candles?.fiveMinute?.candles||[];
-    const sessionVolume=currentSessionVolume(volumeCandles);
-    const volumeConfirmation=calculateTimeAdjustedVolume(volumeCandles,sessionVolume,new Date());
+    const volumeConfirmation=calculateTimeAdjustedVolume(volumeCandles,stock.quote?.volume,new Date());
     const underlyingLevels=deriveUnderlyingLevels({...stock.directionalAnalysis,timeframeAnalysis},stock.quote?.ltp);
     const [news,oiResult]=await Promise.all([fetchNews(stock.symbol),fetchUnderlyingOI(stock,broker)]);
     const optionContracts=oiResult.contracts;
