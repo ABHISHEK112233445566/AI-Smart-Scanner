@@ -15,15 +15,18 @@ const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=requi
 
 const volumeNow=new Date("2026-12-25T04:00:00.000Z"); // 09:30 IST
 const historicalVolume=[];
-for(let day=1;day<=20;day++){
-  const d=new Date(Date.UTC(2026,11,25-day,3,45));
-  for(let bar=0;bar<4;bar++) historicalVolume.push({time:new Date(d.getTime()+bar*5*60000).toISOString(),volume:1000});
+let sessionsAdded=0;
+for(let offset=1;sessionsAdded<20;offset++){
+  const d=new Date(Date.UTC(2026,11,25-offset,3,45));
+  if([0,6].includes(d.getUTCDay()))continue;
+  sessionsAdded++;
+  for(let bar=0;bar<3;bar++) historicalVolume.push({time:new Date(d.getTime()+bar*5*60000).toISOString(),volume:1000});
 }
-const sufficientVolume=calculateTimeAdjustedVolume(historicalVolume,4000,volumeNow);
+const sufficientVolume=calculateTimeAdjustedVolume(historicalVolume,3000,volumeNow);
 assert.equal(sufficientVolume.status,"VALID");
 assert.equal(sufficientVolume.eligible,true);
 assert.equal(sufficientVolume.ratio,1);
-const insufficientVolume=calculateTimeAdjustedVolume(historicalVolume,3200,volumeNow);
+const insufficientVolume=calculateTimeAdjustedVolume(historicalVolume,2400,volumeNow);
 assert.equal(insufficientVolume.eligible,false);
 assert.equal(insufficientVolume.reason,"TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT");
 const missingVolume=calculateTimeAdjustedVolume(historicalVolume,0,volumeNow);
