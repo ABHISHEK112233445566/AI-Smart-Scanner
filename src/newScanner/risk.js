@@ -70,6 +70,7 @@ function validateCandidate(row) {
   if(row?.directionalAnalysis?.direction!=="BULLISH"&&row?.directionalAnalysis?.direction!=="BEARISH") reasons.push("DIRECTION_NOT_CONFIRMED");
   if(!(row?.underlyingLevels?.valid===true&&positive(row.underlyingLevels.riskReward)>=1.5)) reasons.push("UNDERLYING_MARKET_STRUCTURE_OR_RR_INVALID");
   if(row?.optionStatus!=="VALID") reasons.push(row?.optionReason||"OPTION_SETUP_NOT_VALID");
+  if(row?.optionLiquidityConfirmed!==true) reasons.push("OPTION_LIQUIDITY_BELOW_MINIMUM");
   if(entryQuality.label==="SUPPORT_TOO_CLOSE") reasons.push("SUPPORT_TOO_CLOSE_FOR_FRESH_ENTRY");
   if(entryQuality.label==="EXTENDED_MOVE") reasons.push("EXTENDED_MOVE_WAIT_FOR_PULLBACK");
   const aligned=row?.timeframeAnalysis?.direction===row?.directionalAnalysis?.direction && Math.max(row?.timeframeAnalysis?.bullishTimeframes||0,row?.timeframeAnalysis?.bearishTimeframes||0)>=3;
