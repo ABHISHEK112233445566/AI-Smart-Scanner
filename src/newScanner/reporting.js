@@ -15,7 +15,7 @@ const SCANNER_HEADERS=Object.freeze([
   "optionVolume","optionOI","optionLiquidityConfirmed",
   "newsStatus","newsDirection","newsHeadline","newsSource","newsUrl",
   "decision","rejectionReasons","dataStatus","dataReason","timeframeAnalysis","indicatorEvidence",
-  "quoteTimestamp","scanTimestamp","earlyEntryStatus","positioningPhase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","distanceToBreakout","distanceToBreakdown"
+  "quoteTimestamp","scanTimestamp","earlyEntryStatus","positioningPhase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","distanceToBreakout","distanceToBreakdown",\n  "volumeRatio","volumeRatioPercent","volumeBaseline","volumeClassification","volumeSessionsUsed","volumeConfirmationStatus"
 ]);
 
 function clean(value) {
@@ -37,7 +37,7 @@ function scannerRow(r) {
     optionVolume:r.optionQuote?.volume,optionOI:r.optionQuote?.oi,optionLiquidityConfirmed:r.optionLiquidityConfirmed,
     newsStatus:news.status,newsDirection:news.direction,newsHeadline:news.headline,newsSource:news.source,newsUrl:news.url,
     decision:r.decision,rejectionReasons:(r.riskValidation?.reasons||[]).join("|"),dataStatus:r.dataStatus,dataReason:r.dataReason,
-    timeframeAnalysis:r.timeframeAnalysis,indicatorEvidence:a,quoteTimestamp:q.timestamp,scanTimestamp:r.scanTimestamp,earlyEntryStatus:r.smartMoney?.earlyEntryStatus,positioningPhase:r.smartMoney?.phase,accumulationScore:r.smartMoney?.accumulationScore,distributionScore:r.smartMoney?.distributionScore,relativeVolume:r.smartMoney?.relativeVolume,volumePressure:r.smartMoney?.volumePressure,obvFlow:r.smartMoney?.obvFlow,rangeContraction:r.smartMoney?.rangeContraction,distanceToBreakout:r.smartMoney?.distanceToBreakout,distanceToBreakdown:r.smartMoney?.distanceToBreakdown
+    timeframeAnalysis:r.timeframeAnalysis,indicatorEvidence:a,quoteTimestamp:q.timestamp,scanTimestamp:r.scanTimestamp,earlyEntryStatus:r.smartMoney?.earlyEntryStatus,positioningPhase:r.smartMoney?.phase,accumulationScore:r.smartMoney?.accumulationScore,distributionScore:r.smartMoney?.distributionScore,relativeVolume:r.smartMoney?.relativeVolume,volumePressure:r.smartMoney?.volumePressure,obvFlow:r.smartMoney?.obvFlow,rangeContraction:r.smartMoney?.rangeContraction,distanceToBreakout:r.smartMoney?.distanceToBreakout,distanceToBreakdown:r.smartMoney?.distanceToBreakdown,volumeRatio:r.volumeConfirmation?.ratio,volumeRatioPercent:r.volumeConfirmation?.ratioPercent,volumeBaseline:r.volumeConfirmation?.baselineVolume,volumeClassification:r.volumeConfirmation?.classification,volumeSessionsUsed:r.volumeConfirmation?.sessionsUsed,volumeConfirmationStatus:r.volumeConfirmation?.status==="VALID"?(r.volumeConfirmation.eligible?"CONFIRMED":"BELOW_100_PERCENT"):(r.volumeConfirmation?.reason||"UNAVAILABLE")
   };
 }
 function dashboardRow(r) {
