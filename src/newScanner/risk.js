@@ -73,7 +73,8 @@ function validateCandidate(row) {
   if(row?.optionStatus!=="VALID") reasons.push(row?.optionReason||"OPTION_SETUP_NOT_VALID");
   if(entryQuality.label==="SUPPORT_TOO_CLOSE") reasons.push("SUPPORT_TOO_CLOSE_FOR_FRESH_ENTRY");
   if(entryQuality.label==="EXTENDED_MOVE") reasons.push("EXTENDED_MOVE_WAIT_FOR_PULLBACK");
-  const aligned=row?.timeframeAnalysis?.direction===row?.directionalAnalysis?.direction && Math.max(row?.timeframeAnalysis?.bullishTimeframes||0,row?.timeframeAnalysis?.bearishTimeframes||0)>=3;
+  const executionDirection=row?.timeframeAnalysis?.direction;
+  const aligned=["BULLISH","BEARISH"].includes(executionDirection) && row?.timeframeAnalysis?.intradayConfirmationStatus==="CONFIRMED";
   if(!aligned) reasons.push("MTF_ALIGNMENT_NOT_CONFIRMED");
   const oppositePattern=row?.directionalAnalysis?.direction==="BULLISH"?"BEARISH":"BULLISH";
   const confirmedOpposingPatterns=(row?.timeframeAnalysis?.rows||[]).filter(x=>x.patternStatus==="CONFIRMED"&&x.patternDirection===oppositePattern).length;
