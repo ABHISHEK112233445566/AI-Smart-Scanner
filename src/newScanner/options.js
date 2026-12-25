@@ -55,8 +55,8 @@ function optionPremiumLevels(candles,currentLtp=null) {
   return {valid:true,entry,stopLoss:stop,target,riskReward:rr,candlesUsed:rows.length,levelSource};
 }
 async function analyzeOption(stock,broker,contractsOverride=null) {
-  const direction=stock.directionalAnalysis?.direction??stock.direction;
-  if(!["BULLISH","BEARISH"].includes(direction)) return {...stock,optionStatus:"REJECTED",optionReason:"NO_DIRECTIONAL_BIAS"};
+  const direction=["BULLISH","BEARISH"].includes(stock.timeframeAnalysis?.direction)?stock.timeframeAnalysis.direction:null;
+  if(!direction) return {...stock,optionStatus:"REJECTED",optionReason:stock.timeframeAnalysis?.intradayConfirmationStatus==="MISSING_OR_STALE"?"INTRADAY_DIRECTIONAL_CONFIRMATION_MISSING":"INTRADAY_DIRECTIONAL_CONFLICT"};
   try {
     const contracts=Array.isArray(contractsOverride)?contractsOverride:await broker.getOptionContracts(stock.instrumentKey);
     const selected=selectContract(contracts,direction,stock.quote?.ltp);
