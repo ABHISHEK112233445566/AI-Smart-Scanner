@@ -1,22 +1,16 @@
 "use strict";
 
+const IST_OFFSET_MS=330*60*1000;
+
 function istParts(value) {
   const date=value instanceof Date?value:new Date(value);
-  if(!Number.isFinite(date.getTime()))return null;
-  const parts=new Intl.DateTimeFormat("en-GB",{
-    timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",
-    hour:"2-digit",minute:"2-digit",hourCycle:"h23"
-  }).formatToParts(date).reduce((out,item)=>(out[item.type]=item.value,out),{});
-  return {date:`${parts.year}-${parts.month}-${parts.day}`,minute:Number(parts.hour)*60+Number(parts.minute)};
-}
-
-function currentSessionVolume(candles,now=new Date()) {
-  const currentTime=istParts(now);
-  if(!currentTime)return null;
-  return (Array.isArray(candles)?candles:[]).reduce((sum,candle)=>{
-    const time=istParts(candle?.time),volume=Number(candle?.volume);
-    return time&&time.date===currentTime.date&&time.minute<=currentTime.minute&&Number.isFinite(volume)&&volume>=0?sum+volume:sum;
-  },0);
+  const ms=date.getTime();
+  if(!Number.isFinite(ms))return null;
+  const ist=new Date(ms+IST_OFFSET_MS);
+  return {
+    date:`${ist.getUTCFullYear()}-${String(ist.getUTCMonth()+1).padStart(2,"0")}-${String(ist.getUTCDate()).padStart(2,"0")}`,
+    minute:ist.getUTCHours()*60+ist.getUTCMinutes()
+  };
 }
 
 function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),options={}) {
@@ -27,6 +21,8 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
   if(!currentTime)
     return {status:"INSUFFICIENT_DATA",eligible:false,reason:"CURRENT_TIME_INVALID",ratio:null,baselineVolume:null,currentVolume:current,sessionsUsed:0};
 
+  // Compare only fully completed 5-minute bars. The current quote is cumulative
+  // volume for today; the historical baseline uses the same session cutoff.
   const boundedMinute=Math.max(555,Math.min(930,currentTime.minute));
   const cutoff=boundedMinute-((boundedMinute-555)%5);
   const grouped=new Map();
@@ -34,7 +30,7 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
     const time=istParts(candle?.time);
     const volume=Number(candle?.volume);
     if(!time||!Number.isFinite(volume)||volume<0||time.date>=currentTime.date)continue;
-    if(time.minute<555||time.minute>930||time.minute>=cutoff)continue;
+    if(time.minute<555||time.minute>=cutoff)continue;
     if(!grouped.has(time.date))grouped.set(time.date,{volume:0,count:0});
     const session=grouped.get(time.date);
     session.volume+=volume;
@@ -42,7 +38,7 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
   }
 
   const expectedCandles=Math.max(1,Math.floor((cutoff-555)/5));
-  const minimumCandles=Number(options.minimumCandlesPerSession)||Math.max(3,Math.ceil(expectedCandles*0.7));
+  const minimumCandles=Number(options.minimumCandlesPerSession)||Math.max(1,Math.ceil(expectedCandles*0.8));
   const sessions=[...grouped.entries()]
     .filter(([,session])=>session.count>=minimumCandles)
     .sort((a,b)=>b[0].localeCompare(a[0]))
@@ -67,4 +63,4 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
   };
 }
 
-module.exports={calculateTimeAdjustedVolume,currentSessionVolume};
+module.exports={calculateTimeAdjustedVolume};
