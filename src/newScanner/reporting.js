@@ -15,7 +15,8 @@ const SCANNER_HEADERS=Object.freeze([
   "optionVolume","optionOI","optionLiquidityConfirmed",
   "newsStatus","newsDirection","newsHeadline","newsSource","newsUrl",
   "decision","rejectionReasons","dataStatus","dataReason","timeframeAnalysis","indicatorEvidence",
-  "quoteTimestamp","scanTimestamp","earlyEntryStatus","positioningPhase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","distanceToBreakout","distanceToBreakdown",\n  "volumeRatio","volumeRatioPercent","volumeBaseline","volumeClassification","volumeSessionsUsed","volumeConfirmationStatus"
+  "quoteTimestamp","scanTimestamp","earlyEntryStatus","positioningPhase","accumulationScore","distributionScore","relativeVolume","volumePressure","obvFlow","rangeContraction","distanceToBreakout","distanceToBreakdown",
+  "volumeRatio","volumeRatioPercent","volumeBaseline","volumeClassification","volumeSessionsUsed","volumeConfirmationStatus"
 ]);
 
 function clean(value) {
