@@ -10,7 +10,7 @@ function istParts(value) {
   return {date:`${parts.year}-${parts.month}-${parts.day}`,minute:Number(parts.hour)*60+Number(parts.minute)};
 }
 
-function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),options={}) {
+function currentSessionVolume(candles,now=new Date()) {\n  const currentTime=istParts(now);\n  if(!currentTime)return null;\n  return (Array.isArray(candles)?candles:[]).reduce((sum,candle)=>{\n    const time=istParts(candle?.time),volume=Number(candle?.volume);\n    return time&&time.date===currentTime.date&&time.minute<=currentTime.minute&&Number.isFinite(volume)&&volume>=0?sum+volume:sum;\n  },0);\n}\n\nfunction calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),options={}) {
   const current=Number(currentVolume);
   if(!(Number.isFinite(current)&&current>0))
     return {status:"INSUFFICIENT_DATA",eligible:false,reason:"CURRENT_SESSION_VOLUME_MISSING",ratio:null,baselineVolume:null,currentVolume:Number.isFinite(current)?current:null,sessionsUsed:0};
@@ -56,4 +56,4 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
   };
 }
 
-module.exports={calculateTimeAdjustedVolume};
+module.exports={calculateTimeAdjustedVolume,currentSessionVolume};
