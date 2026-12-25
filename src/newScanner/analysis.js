@@ -101,12 +101,15 @@ function calculateTechnicalEvidence(candles, options={}) {
 function combineTimeframes(timeframes) {
   const order=["daily","fourHour","oneHour","fifteenMinute","fiveMinute"];
   const rows=order.map(key=>({timeframe:key,...(timeframes?.[key]||{})}));
-  const valid=rows.filter(x=>["BULLISH","BEARISH"].includes(x.direction));
+  const valid=rows.filter(x=>x.dataStatus==="VALID"&&["BULLISH","BEARISH"].includes(x.direction));
   const bull=valid.filter(x=>x.direction==="BULLISH").length, bear=valid.length-bull;
-  let direction="NEUTRAL";
-  if (bull>=3&&bull>bear) direction="BULLISH";
-  if (bear>=3&&bear>bull) direction="BEARISH";
-  return { direction, bullishTimeframes:bull, bearishTimeframes:bear, unknownTimeframes:rows.length-valid.length, rows };
+  const intraday=["oneHour","fifteenMinute","fiveMinute"].map(key=>rows.find(x=>x.timeframe===key));
+  const intradayReady=intraday.every(x=>x?.dataStatus==="VALID"&&["BULLISH","BEARISH"].includes(x.direction));
+  const intradayDirections=intraday.map(x=>x?.direction);
+  const direction=intradayReady&&intradayDirections.every(x=>x===intradayDirections[0])?intradayDirections[0]:"NEUTRAL";
+  return {direction,bullishTimeframes:bull,bearishTimeframes:bear,unknownTimeframes:rows.length-valid.length,
+    intradayConfirmationStatus:intradayReady?(direction==="NEUTRAL"?"CONFLICT":"CONFIRMED"):"MISSING_OR_STALE",
+    intradayConfirmationFrames:intraday.map(x=>({timeframe:x?.timeframe||"UNKNOWN",direction:x?.direction||"UNKNOWN",dataStatus:x?.dataStatus||"MISSING"})),rows};
 }
 function deriveUnderlyingLevels(analysis,currentPrice=null) {
   const s=analysis?.structure, price=number(currentPrice)??number(s?.latestClose);
