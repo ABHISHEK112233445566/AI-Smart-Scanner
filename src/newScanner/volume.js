@@ -27,20 +27,21 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
   if(!currentTime)
     return {status:"INSUFFICIENT_DATA",eligible:false,reason:"CURRENT_TIME_INVALID",ratio:null,baselineVolume:null,currentVolume:current,sessionsUsed:0};
 
-  const cutoff=Math.max(555,Math.min(930,currentTime.minute));
+  const boundedMinute=Math.max(555,Math.min(930,currentTime.minute));
+  const cutoff=boundedMinute-((boundedMinute-555)%5);
   const grouped=new Map();
   for(const candle of Array.isArray(candles)?candles:[]) {
     const time=istParts(candle?.time);
     const volume=Number(candle?.volume);
     if(!time||!Number.isFinite(volume)||volume<0||time.date>=currentTime.date)continue;
-    if(time.minute<555||time.minute>930||time.minute>cutoff)continue;
+    if(time.minute<555||time.minute>930||time.minute>=cutoff)continue;
     if(!grouped.has(time.date))grouped.set(time.date,{volume:0,count:0});
     const session=grouped.get(time.date);
     session.volume+=volume;
     session.count++;
   }
 
-  const expectedCandles=Math.max(1,Math.floor((cutoff-555)/5)+1);
+  const expectedCandles=Math.max(1,Math.floor((cutoff-555)/5));
   const minimumCandles=Number(options.minimumCandlesPerSession)||Math.max(3,Math.ceil(expectedCandles*0.7));
   const sessions=[...grouped.entries()]
     .filter(([,session])=>session.count>=minimumCandles)
