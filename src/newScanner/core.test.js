@@ -8,8 +8,26 @@ const {optionPremiumLevels,selectContract}=require("./options");
 const {validateCandidate,buildDailyRiskState,validateEntryPermission}=require("./risk");
 const {rankCandidates,dashboardRows,candidateScore,directionalConfidence,calculatePreMoveScore,entryReadinessScore}=require("./ranking");
 const {calculateSectorMomentum}=require("./runner");
+const {calculateTimeAdjustedVolume}=require("./volume");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
+
+
+const volumeNow=new Date("2026-12-25T04:00:00.000Z"); // 09:30 IST
+const historicalVolume=[];
+for(let day=1;day<=20;day++){
+  const d=new Date(Date.UTC(2026,11,25-day,3,45));
+  for(let bar=0;bar<4;bar++) historicalVolume.push({time:new Date(d.getTime()+bar*5*60000).toISOString(),volume:1000});
+}
+const sufficientVolume=calculateTimeAdjustedVolume(historicalVolume,4000,volumeNow);
+assert.equal(sufficientVolume.status,"VALID");
+assert.equal(sufficientVolume.eligible,true);
+assert.equal(sufficientVolume.ratio,1);
+const insufficientVolume=calculateTimeAdjustedVolume(historicalVolume,3200,volumeNow);
+assert.equal(insufficientVolume.eligible,false);
+assert.equal(insufficientVolume.reason,"TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT");
+const missingVolume=calculateTimeAdjustedVolume(historicalVolume,0,volumeNow);
+assert.equal(missingVolume.status,"INSUFFICIENT_DATA");
 
 const quote=validateQuote({ltp:2668.3,net_change:85.4});
 assert.ok(Math.abs(quote.previousClose-2582.9)<1e-9);
@@ -49,7 +67,7 @@ assert.ok(sectorMomentum.bySector.get("Automobile").score>sectorMomentum.bySecto
 const tf=combineTimeframes({daily:{direction:"BULLISH"},fourHour:{direction:"BULLISH"},oneHour:{direction:"BULLISH"},fifteenMinute:{direction:"UNKNOWN"},fiveMinute:{direction:"BEARISH"}});
 assert.equal(tf.direction,"BULLISH");
 assert.equal(tf.bullishTimeframes,3);
-const conflict=validateCandidate({dataStatus:"VALID",quote:{previousClose:10},marketDataFresh:true,tradeWindowOpen:true,directionalAnalysis:{direction:"BULLISH",indicators:{latestVolume:100,averageVolume:100},rows:[]},underlyingLevels:{valid:true,riskReward:2},optionStatus:"VALID",timeframeAnalysis:{direction:"BULLISH",bullishTimeframes:4,bearishTimeframes:1,rows:[{patternStatus:"CONFIRMED",patternDirection:"BEARISH"},{patternStatus:"CONFIRMED",patternDirection:"BEARISH"}]},optionQuoteFresh:true,optionCandlesFresh:true,oi:{dataStatus:"VALID"},news:{status:"NO_MAJOR_NEWS"}});
+const conflict=validateCandidate({dataStatus:"VALID",quote:{previousClose:10},volumeConfirmation:{status:"VALID",eligible:true},marketDataFresh:true,tradeWindowOpen:true,directionalAnalysis:{direction:"BULLISH",indicators:{latestVolume:100,averageVolume:100},rows:[]},underlyingLevels:{valid:true,riskReward:2},optionStatus:"VALID",timeframeAnalysis:{direction:"BULLISH",bullishTimeframes:4,bearishTimeframes:1,rows:[{patternStatus:"CONFIRMED",patternDirection:"BEARISH"},{patternStatus:"CONFIRMED",patternDirection:"BEARISH"}]},optionQuoteFresh:true,optionCandlesFresh:true,oi:{dataStatus:"VALID"},news:{status:"NO_MAJOR_NEWS"}});
 assert.ok(conflict.reasons.includes("CONFIRMED_PATTERN_CONFLICT_ACROSS_TIMEFRAMES"));
 const levels=deriveUnderlyingLevels({direction:"BULLISH",structure:{latestClose:100,nearestSupport:95,nearestResistance:115,support20:90,resistance20:120}});
 assert.equal(levels.valid,true);
