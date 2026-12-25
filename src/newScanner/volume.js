@@ -40,7 +40,7 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
     session.count++;
   }
 
-  const minimumCandles=Number(options.minimumCandlesPerSession)||30;
+  const expectedCandles=Math.max(1,Math.floor((cutoff-555)/5)+1);\n  const minimumCandles=Number(options.minimumCandlesPerSession)||Math.max(3,Math.ceil(expectedCandles*0.7));
   const sessions=[...grouped.entries()]
     .filter(([,session])=>session.count>=minimumCandles)
     .sort((a,b)=>b[0].localeCompare(a[0]))
