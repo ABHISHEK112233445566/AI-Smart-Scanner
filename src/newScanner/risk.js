@@ -65,9 +65,8 @@ function validateCandidate(row) {
   if(row?.quote?.previousClose===null) reasons.push("PREVIOUS_CLOSE_UNAVAILABLE");
   if(row?.marketDataFresh!==true) reasons.push("UNDERLYING_QUOTE_STALE_OR_MARKET_CLOSED");
   if(row?.tradeWindowOpen!==true) reasons.push("OUTSIDE_APPROVED_TRADE_WINDOW");
-  const latestVolume=Number(row?.directionalAnalysis?.indicators?.latestVolume)||0;
-  const averageVolume=Number(row?.directionalAnalysis?.indicators?.averageVolume)||0;
-  if(!(latestVolume>0&&averageVolume>0&&latestVolume>=averageVolume)) reasons.push("UNDERLYING_VOLUME_NOT_CONFIRMED");
+  const volume=row?.volumeConfirmation;
+  if(volume?.status!=="VALID"||volume?.eligible!==true) reasons.push(volume?.reason==="TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT"?"UNDERLYING_VOLUME_BELOW_100_PERCENT":"UNDERLYING_VOLUME_NOT_CONFIRMED");
   if(row?.directionalAnalysis?.direction!=="BULLISH"&&row?.directionalAnalysis?.direction!=="BEARISH") reasons.push("DIRECTION_NOT_CONFIRMED");
   if(!(row?.underlyingLevels?.valid===true&&positive(row.underlyingLevels.riskReward)>=1.5)) reasons.push("UNDERLYING_MARKET_STRUCTURE_OR_RR_INVALID");
   if(row?.optionStatus!=="VALID") reasons.push(row?.optionReason||"OPTION_SETUP_NOT_VALID");
