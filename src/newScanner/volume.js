@@ -43,7 +43,7 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
     .filter(([,session])=>session.count>=minimumCandles)
     .sort((a,b)=>b[0].localeCompare(a[0]))
     .slice(0,20);
-  const minimumSessions=Number(options.minimumSessions)||20;
+  const minimumSessions=Number(options.minimumSessions)||15;
   if(sessions.length<minimumSessions)
     return {status:"INSUFFICIENT_DATA",eligible:false,reason:"NOT_ENOUGH_HISTORICAL_INTRADAY_SESSIONS",ratio:null,baselineVolume:null,currentVolume:current,sessionsUsed:sessions.length,requiredSessions:minimumSessions,asOfMinute:cutoff};
 
@@ -52,7 +52,7 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
   if(!(ratio!==null&&Number.isFinite(ratio)))
     return {status:"INSUFFICIENT_DATA",eligible:false,reason:"HISTORICAL_VOLUME_BASELINE_INVALID",ratio:null,baselineVolume:null,currentVolume:current,sessionsUsed:sessions.length,asOfMinute:cutoff};
 
-  const classification=ratio<0.6?"VERY_LOW":ratio<0.8?"LOW":ratio<1?"MODERATE":ratio<1.5?"GOOD":"STRONG";
+  const classification=ratio<0.7?"LOW":ratio<1?"BELOW_AVERAGE":ratio<1.5?"NORMAL":ratio<2?"HIGH":"VERY_HIGH";
   return {
     status:"VALID",eligible:ratio>=1,reason:ratio>=1?"TIME_ADJUSTED_VOLUME_CONFIRMED":"TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT",
     ratio:Number(ratio.toFixed(3)),ratioPercent:Number((ratio*100).toFixed(1)),
