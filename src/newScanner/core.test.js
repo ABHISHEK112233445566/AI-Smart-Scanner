@@ -21,6 +21,29 @@ assert.equal(validateQuote({ltp:0}).valid,false);
 assert.equal(validCandle({time:"2026-11-10",open:10,high:12,low:9,close:11,volume:100}),true);
 assert.equal(validCandle({time:"2026-11-10",open:10,high:8,low:9,close:11,volume:100}),false);
 
+const bullishFrames={
+ daily:{dataStatus:"VALID",direction:"BULLISH",bullScore:90,bearScore:10},
+ fourHour:{dataStatus:"VALID",direction:"BULLISH",bullScore:85,bearScore:15},
+ oneHour:{dataStatus:"VALID",direction:"BULLISH",bullScore:80,bearScore:20},
+ fifteenMinute:{dataStatus:"VALID",direction:"BULLISH",bullScore:80,bearScore:20},
+ fiveMinute:{dataStatus:"VALID",direction:"BULLISH",bullScore:75,bearScore:25}
+};
+const alignedFrames=combineTimeframes(bullishFrames);
+assert.equal(alignedFrames.direction,"BULLISH");
+assert.equal(alignedFrames.intradayConfirmationStatus,"CONFIRMED");
+const bearishFastFrames=combineTimeframes({...bullishFrames,
+ oneHour:{dataStatus:"VALID",direction:"BEARISH",bullScore:20,bearScore:80},
+ fifteenMinute:{dataStatus:"VALID",direction:"BEARISH",bullScore:10,bearScore:90},
+ fiveMinute:{dataStatus:"VALID",direction:"BEARISH",bullScore:5,bearScore:95}
+});
+assert.equal(bearishFastFrames.direction,"BEARISH","intraday bearish confirmation must override bullish daily trend");
+const missingFiveMinute=combineTimeframes({...bullishFrames,fiveMinute:{dataStatus:"FAILED",direction:"UNKNOWN"}});
+assert.equal(missingFiveMinute.direction,"NEUTRAL","missing five-minute data must never create a CE/PE bias");
+assert.equal(missingFiveMinute.intradayConfirmationStatus,"MISSING_OR_STALE");
+const conflictingIntraday=combineTimeframes({...bullishFrames,fiveMinute:{dataStatus:"VALID",direction:"BEARISH",bullScore:10,bearScore:90}});
+assert.equal(conflictingIntraday.direction,"NEUTRAL","conflicting intraday frames must remain neutral");
+assert.equal(conflictingIntraday.intradayConfirmationStatus,"CONFLICT");
+
 const instruments=[
  {segment:"NSE_EQ",trading_symbol:"ABC",instrument_key:"NSE_EQ|abc"},
  {segment:"NSE_FO",instrument_type:"OPTSTK",underlying_key:"NSE_EQ|abc",underlying_symbol:"ABC",instrument_key:"NSE_FO|abcCE"}
