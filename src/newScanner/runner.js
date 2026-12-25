@@ -116,14 +116,18 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
       analyses[frame]=item?.status==="VALID"?calculateTechnicalEvidence(item.candles,{currentPrice:stock.quote?.ltp}):{direction:"UNKNOWN",dataStatus:item?.status||"MISSING"};
     }
     const timeframeAnalysis=combineTimeframes(analyses);
-    const underlyingLevels=deriveUnderlyingLevels({...stock.directionalAnalysis,timeframeAnalysis},stock.quote?.ltp);
+    // The execution side must be the confirmed intraday direction, not the daily trend.
+    // Keep the daily scores/evidence, but use one consistent direction for levels,
+    // CE/PE selection, risk checks, confidence and ranking.
+    const executionAnalysis={...stock.directionalAnalysis,direction:timeframeAnalysis.direction};
+    const underlyingLevels=deriveUnderlyingLevels({...executionAnalysis,timeframeAnalysis},stock.quote?.ltp);
     const [news,oiResult]=await Promise.all([fetchNews(stock.symbol),fetchUnderlyingOI(stock,broker)]);
     const optionContracts=oiResult.contracts;
     const oi={...oiResult};
     delete oi.contracts;
     const timestamp=stock.quote.timestamp;
     const marketDataFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
-    const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
+    const base={...stock,directionalAnalysis:executionAnalysis,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
     const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
     const entryConfidence=entryReadinessScore(enriched);
