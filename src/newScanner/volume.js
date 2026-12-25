@@ -47,7 +47,7 @@ function calculateTimeAdjustedVolume(candles,currentVolume,now=new Date(),option
     .filter(([,session])=>session.count>=minimumCandles)
     .sort((a,b)=>b[0].localeCompare(a[0]))
     .slice(0,20);
-  const minimumSessions=Number(options.minimumSessions)||15;
+  const minimumSessions=Number(options.minimumSessions)||20;
   if(sessions.length<minimumSessions)
     return {status:"INSUFFICIENT_DATA",eligible:false,reason:"NOT_ENOUGH_HISTORICAL_INTRADAY_SESSIONS",ratio:null,baselineVolume:null,currentVolume:current,sessionsUsed:sessions.length,requiredSessions:minimumSessions,asOfMinute:cutoff};
 
