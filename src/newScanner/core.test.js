@@ -11,7 +11,23 @@ const {calculateSectorMomentum}=require("./runner");
 const {calculateTimeAdjustedVolume}=require("./volume");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
+const {splitDateRange}=require("../brokers/upstox");
 
+
+
+const historyRanges=splitDateRange("2026-11-01","2026-12-28",28);
+assert.equal(historyRanges.length,2,"45-day five-minute history must split into two safe requests");
+assert.equal(historyRanges[0].fromDate,"2026-11-01");
+assert.equal(historyRanges.at(-1).toDate,"2026-12-28");
+for(let i=0;i<historyRanges.length;i++){
+  const range=historyRanges[i];
+  const days=(Date.parse(range.toDate+"T00:00:00Z")-Date.parse(range.fromDate+"T00:00:00Z"))/86400000+1;
+  assert.ok(days<=28,"each Upstox five-minute history request must stay within 28 calendar days");
+  if(i>0){
+    const previous=historyRanges[i-1];
+    assert.equal(Date.parse(range.fromDate+"T00:00:00Z"),Date.parse(previous.toDate+"T00:00:00Z")+86400000,"history chunks must be contiguous and non-overlapping");
+  }
+}
 
 const volumeNow=new Date("2026-12-25T04:00:00.000Z"); // 09:30 IST
 const historicalVolume=[];
