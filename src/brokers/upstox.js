@@ -18,7 +18,7 @@ let instruments=[],instrumentsLoaded=false;const name="UPSTOX";function getAcces
   // needs 45 calendar days to build a 20-session 5-minute volume baseline,
   // so fetch that range as contiguous, non-overlapping 28-day windows.
   const ranges=n==="FIVE_MINUTE"
-    ?splitDateRange(fromDate,toDate,28).reverse()
+    ?splitDateRange(fromDate,toDate,28)
     :[{fromDate,toDate}];
   const allCandles=[];
   try {
