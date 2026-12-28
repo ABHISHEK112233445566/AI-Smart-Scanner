@@ -16,7 +16,7 @@ const {splitDateRange}=require("../brokers/upstox");
 
 
 const historyRanges=splitDateRange("2026-11-01","2026-12-28",28);
-assert.equal(historyRanges.length,2,"45-day five-minute history must split into two safe requests");
+assert.equal(historyRanges.length,3,"57-day five-minute history must split into three safe requests");
 assert.equal(historyRanges[0].fromDate,"2026-11-01");
 assert.equal(historyRanges.at(-1).toDate,"2026-12-28");
 for(let i=0;i<historyRanges.length;i++){
