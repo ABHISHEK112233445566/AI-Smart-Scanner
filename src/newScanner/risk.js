@@ -58,8 +58,18 @@ function classifyEntryQuality(row={}) {
   return {label:"WAIT_FOR_CONFIRMATION",reason:"NO_FRESH_BREAKOUT_OR_VALID_PULLBACK_TRIGGER",nearestTargetDistance:targetDistance,nearestTarget};
 }
 
+function oiDirectionConflict(row) {
+  const direction=String(row?.directionalAnalysis?.direction??"").toUpperCase();
+  const raw=String(row?.oi?.mood??row?.oi?.sentiment??"").toUpperCase().replace(/[\\s-]+/g,"_");
+  const bullish=["BULLISH","BULLISH_BUILDUP","LONG_BUILDUP","SHORT_COVERING"].includes(raw);
+  const bearish=["BEARISH","BEARISH_BUILDUP","SHORT_BUILDUP","LONG_UNWINDING"].includes(raw);
+  if(row?.oi?.dataStatus!=="VALID") return false;
+  return (direction==="BULLISH"&&bearish)||(direction==="BEARISH"&&bullish);
+}
+
 function validateCandidate(row) {
   const reasons=[];
+  if(oiDirectionConflict(row)) reasons.push("OI_DIRECTION_CONFLICT");
   const entryQuality=classifyEntryQuality(row);
   if(row?.dataStatus!=="VALID") reasons.push("UNDERLYING_QUOTE_NOT_VALID");
   if(row?.quote?.previousClose===null) reasons.push("PREVIOUS_CLOSE_UNAVAILABLE");
