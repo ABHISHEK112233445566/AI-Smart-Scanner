@@ -10,7 +10,7 @@ const SHEETS = Object.freeze({
 const DASHBOARD_HEADERS = Object.freeze([
   "stock", "stockPrice", "optionType", "strike", "stockEntryPrice",
   "stockStopLossPrice", "stockTargetPrice", "riskReward", "confidence",
-  "oiMood", "volume", "newsStatus", "newsHeadline"
+  "oiMood", "volume", "decision", "rejectionReasons"
 ]);
 
 const TIMEFRAMES = Object.freeze([
