@@ -145,6 +145,10 @@ assert.equal(optionPremiumLevels(candles).candlesUsed,35);
 const tightCandles=Array.from({length:35},(_,i)=>({open:4.86,high:4.90,low:4.85,close:4.87,volume:1000,time:new Date(2026,0,i+1).toISOString()}));
 assert.equal(optionPremiumLevels(tightCandles,4.87).reason,"OPTION_STOP_DISTANCE_TOO_TIGHT");
 
+const oiConflict=validateCandidate({dataStatus:"VALID",quote:{previousClose:10},marketDataFresh:true,tradeWindowOpen:true,volumeConfirmation:{status:"VALID",eligible:true},directionalAnalysis:{direction:"BULLISH"},underlyingLevels:{valid:true,riskReward:2},optionStatus:"VALID",optionLiquidityConfirmed:true,timeframeAnalysis:{direction:"BULLISH",bullishTimeframes:4,bearishTimeframes:0},optionQuoteFresh:true,optionCandlesFresh:true,oi:{dataStatus:"VALID",mood:"BEARISH_BUILDUP"},news:{status:"NO_MAJOR_NEWS"}});
+assert.ok(oiConflict.reasons.includes("OI_DIRECTION_CONFLICT"),"confirmed opposing OI must block a candidate");
+const alignedOi=validateCandidate({dataStatus:"VALID",quote:{previousClose:10},marketDataFresh:true,tradeWindowOpen:true,volumeConfirmation:{status:"VALID",eligible:true},directionalAnalysis:{direction:"BULLISH"},underlyingLevels:{valid:true,riskReward:2},optionStatus:"VALID",optionLiquidityConfirmed:true,timeframeAnalysis:{direction:"BULLISH",bullishTimeframes:4,bearishTimeframes:0},optionQuoteFresh:true,optionCandlesFresh:true,oi:{dataStatus:"VALID",mood:"BULLISH_BUILDUP"},news:{status:"NO_MAJOR_NEWS"}});
+assert.ok(!alignedOi.reasons.includes("OI_DIRECTION_CONFLICT"),"aligned OI must not be blocked");
 const risk=buildDailyRiskState({date:"2026-11-10",tradeCount:1,realizedPnl:-100});
 assert.equal(validateEntryPermission(risk).allowed,false);
 assert.equal(validateCandidate({dataStatus:"VALID",quote:{previousClose:10},marketDataFresh:false,directionalAnalysis:{direction:"BULLISH"},underlyingLevels:{valid:true,riskReward:2},optionStatus:"VALID",oi:{dataStatus:"VALID"},news:{status:"NO_MAJOR_NEWS"}}).passed,false);
