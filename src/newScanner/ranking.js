@@ -156,15 +156,13 @@ function rankCandidates(rows) {
 }
 
 function dashboardRows(rows) {
+  // Dashboard is the actionable shortlist, not a second watchlist.
+  // WATCH candidates remain visible in SCANNER with their failed gates/reasons.
+  // The runner only assigns TRADE after the complete risk, volume, MTF,
+  // option-liquidity, fresh-quote and entry-trigger checks pass.
   const sorted=(Array.isArray(rows)?rows:[]).filter(r=>
-    ["TRADE","WATCH"].includes(r.decision)&&validatedUnderlyingStructure(r)
+    r.decision==="TRADE"&&r.riskValidation?.passed===true&&validatedUnderlyingStructure(r)
   ).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
-  const selected=sorted.slice(0,LIMITS.DASHBOARD_ROWS);
-  const nifty=sorted.find(r=>r.isNiftyIndex===true||String(r.symbol).toUpperCase()==="NIFTY");
-  if(nifty&&!selected.some(r=>r.symbol===nifty.symbol)){
-    if(selected.length>=LIMITS.DASHBOARD_ROWS)selected[selected.length-1]=nifty;
-    else selected.push(nifty);
-  }
-  return selected;
+  return sorted.slice(0,LIMITS.DASHBOARD_ROWS);
 }
 module.exports={candidateScore,directionalConfidence,rankCandidates,dashboardRows,validatedUnderlyingStructure,directionalEdge,calculatePreMoveScore,entryReadinessScore};
