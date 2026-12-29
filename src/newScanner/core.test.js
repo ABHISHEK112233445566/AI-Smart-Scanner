@@ -179,7 +179,7 @@ const forcedRank=rankCandidates([...filler,niftyCandidate]);
 assert.equal(forcedRank.length,20);
 assert.ok(forcedRank.some(x=>x.symbol==="NIFTY"));
 const forcedDashboard=dashboardRows(forcedRank);
-assert.equal(forcedDashboard.length,1,"structurally valid WATCH candidates should remain visible on Dashboard");
+assert.equal(forcedDashboard.length,5,"Dashboard should fill its five-row limit with structurally valid WATCH candidates");
 assert.equal(forcedDashboard[0].decision,"WATCH","Dashboard must preserve WATCH status");
 const tradeReady={...candidate,decision:"TRADE",riskValidation:{passed:true},symbol:"TRADE_READY"};
 assert.equal(dashboardRows([tradeReady]).length,1,"fully validated TRADE candidates belong on Dashboard");
