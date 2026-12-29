@@ -1,7 +1,19 @@
 const assert = require("assert");
-const { calculateOptionsDecision, isMarketSessionOpen, stockEntry, quoteTimestampMs, stockQuoteTimestamp, normalizeExpiry, optionMarketData, premiumLevels } = require("./src/optionsDecisionEngine");
+const { calculateOptionsDecision, isMarketSessionOpen, stockEntry, quoteTimestampMs, stockQuoteTimestamp, normalizeExpiry, optionMarketData, premiumLevels, normalizeOIMood } = require("./src/optionsDecisionEngine");
 
 async function run() {
+  assert.strictEqual(normalizeOIMood("BULLISH_BUILDUP"), "BULLISH",
+    "sheet-style bullish OI mood must normalize to bullish");
+  assert.strictEqual(normalizeOIMood("BEARISH_BUILDUP"), "BEARISH",
+    "sheet-style bearish OI mood must normalize to bearish");
+  assert.strictEqual(normalizeOIMood("SHORT_BUILDUP"), "BEARISH",
+    "short buildup is bearish, not an unknown or bullish signal");
+  assert.strictEqual(normalizeOIMood("LONG_UNWINDING"), "BEARISH",
+    "long unwinding is bearish");
+  assert.strictEqual(normalizeOIMood("SHORT_COVERING"), "BULLISH",
+    "short covering is bullish");
+  assert.strictEqual(normalizeOIMood("MIXED_BUILDUP"), "UNKNOWN",
+    "mixed OI must not be forced into a directional signal");
   assert.strictEqual(stockEntry({ stockEntry: 100 }, 100, "CALL"), 100,
     "a valid scanner-calculated stock entry at the live price must not be discarded");
   assert.strictEqual(stockEntry({ stockEntry: 110, triggerPrice: 105, resistance1: 105 }, 100, "CALL"), 105,
