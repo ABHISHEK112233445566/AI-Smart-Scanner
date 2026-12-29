@@ -156,12 +156,14 @@ function rankCandidates(rows) {
 }
 
 function dashboardRows(rows) {
-  // Dashboard is the actionable shortlist, not a second watchlist.
-  // WATCH candidates remain visible in SCANNER with their failed gates/reasons.
-  // The runner only assigns TRADE after the complete risk, volume, MTF,
-  // option-liquidity, fresh-quote and entry-trigger checks pass.
+  // Dashboard is a compact decision board: show both executable TRADE rows
+  // and structurally valid WATCH rows, with the decision and blocking reasons
+  // visible. Never promote WATCH to TRADE or hide a valid setup just because
+  // live execution gates (market window, freshness, option candles, etc.) fail.
   const sorted=(Array.isArray(rows)?rows:[]).filter(r=>
-    r.decision==="TRADE"&&r.riskValidation?.passed===true&&validatedUnderlyingStructure(r)
+    ["TRADE","WATCH"].includes(r.decision) &&
+    validatedUnderlyingStructure(r) &&
+    (r.decision!=="TRADE" || r.riskValidation?.passed===true)
   ).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
   return sorted.slice(0,LIMITS.DASHBOARD_ROWS);
 }
