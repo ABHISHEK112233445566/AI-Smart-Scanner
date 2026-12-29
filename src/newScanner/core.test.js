@@ -179,10 +179,12 @@ const forcedRank=rankCandidates([...filler,niftyCandidate]);
 assert.equal(forcedRank.length,20);
 assert.ok(forcedRank.some(x=>x.symbol==="NIFTY"));
 const forcedDashboard=dashboardRows(forcedRank);
-assert.equal(forcedDashboard.length,0,"WATCH candidates must not be presented as actionable Dashboard trades");
+assert.equal(forcedDashboard.length,1,"structurally valid WATCH candidates should remain visible on Dashboard");
+assert.equal(forcedDashboard[0].decision,"WATCH","Dashboard must preserve WATCH status");
 const tradeReady={...candidate,decision:"TRADE",riskValidation:{passed:true},symbol:"TRADE_READY"};
-assert.equal(dashboardRows([tradeReady]).length,1,"only fully validated TRADE candidates belong on Dashboard");
-assert.equal(dashboardRows([{...tradeReady,riskValidation:{passed:false}}]).length,0,"failed risk validation must block Dashboard");
+assert.equal(dashboardRows([tradeReady]).length,1,"fully validated TRADE candidates belong on Dashboard");
+assert.equal(dashboardRows([{...tradeReady,riskValidation:{passed:false}}]).length,0,"failed risk validation must block TRADE rows");
+assert.equal(dashboardRows([{...candidate,decision:"WATCH",underlyingLevels:{...candidate.underlyingLevels,valid:false}}]).length,0,"structurally invalid WATCH rows must not enter Dashboard");
 const badStructure={...candidate,symbol:"BAD_RR",underlyingLevels:{valid:false,entry:3937.7,stopLoss:3756.1,target:3954.2,riskReward:0.09},confidence:100};
 assert.equal(rankCandidates([badStructure]).length,1,"invalid directional candidates remain visible in SCANNER");
 assert.equal(dashboardRows([badStructure]).length,0,"invalid RR candidates must never enter Dashboard");
@@ -215,5 +217,5 @@ const alreadyMoved={...earlyPositioned,smartMoney:{...earlyPositioned.smartMoney
 assert.ok(calculatePreMoveScore(alreadyMoved)<calculatePreMoveScore(earlyPositioned),"late extended moves must lose pre-move score");
 
 assert.equal(LIMITS.SCANNER_ROWS,20);
-assert.deepEqual(DASHBOARD_HEADERS,["stock","stockPrice","optionType","strike","stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward","confidence","oiMood","volume","newsStatus","newsHeadline"]);
+assert.deepEqual(DASHBOARD_HEADERS,["stock","stockPrice","optionType","strike","stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward","confidence","oiMood","volume","decision","rejectionReasons"]);
 console.log("NEW SCANNER CORE TESTS PASSED");
