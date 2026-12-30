@@ -43,7 +43,11 @@ function scannerRow(r) {
 }
 function dashboardRow(r) {
   const q=r.quote||{},s=r.underlyingLevels||{},o=r.optionContract||{};
-  const row={stock:r.symbol,stockPrice:q.ltp,optionType:o.side||(r.directionalAnalysis?.direction==="BULLISH"?"CE":r.directionalAnalysis?.direction==="BEARISH"?"PE":""),strike:o.strike,stockEntryPrice:s.entry,stockStopLossPrice:s.stopLoss,stockTargetPrice:s.target,riskReward:s.riskReward,confidence:r.entryConfidence,oiMood:r.oi?.mood,volume:q.volume,decision:r.decision,rejectionReasons:(r.riskValidation?.reasons||[]).join("|")};
+  // Dashboard confidence is directional/trend strength. Entry readiness is
+  // deliberately separate and must not overwrite it (e.g. stale data caps
+  // entry readiness at 45 while the market is closed).
+  const confidence=r.confidence??r.trendConfidence??r.entryConfidence;
+  const row={stock:r.symbol,stockPrice:q.ltp,optionType:o.side||(r.directionalAnalysis?.direction==="BULLISH"?"CE":r.directionalAnalysis?.direction==="BEARISH"?"PE":""),strike:o.strike,stockEntryPrice:s.entry,stockStopLossPrice:s.stopLoss,stockTargetPrice:s.target,riskReward:s.riskReward,confidence,oiMood:r.oi?.mood,volume:q.volume,decision:r.decision,rejectionReasons:(r.riskValidation?.reasons||[]).join("|")};
   return DASHBOARD_HEADERS.map(h=>clean(row[h]));
 }
 async function parseSuccess(response,action) {
@@ -105,9 +109,6 @@ async function publishResults(result,{url=process.env.GOOGLE_SHEET_WEBHOOK_URL,c
       writes.push(...await publishSmartMoney(result.smartMoneyRows,url,client));
     } catch(error) {
       const message=String(error?.message||error);
-      // Smart-money tabs are optional outputs. An Apps Script allowlist mismatch
-      // must not prevent the core scanner, equity, dashboard, or status tabs
-      // from being published successfully.
       if(!/Sheet not allowed:\s*SMART_MONEY_(TRACKER|HISTORY)/i.test(message)) throw error;
       const warning="SMART_MONEY_PUBLISH_SKIPPED_SHEET_NOT_ALLOWLISTED:"+message.slice(0,240);
       result.status.errors=[...(result.status.errors||[]),warning];
