@@ -4,6 +4,22 @@ const { TIMEFRAMES, LIMITS } = require("./schema");
 const axios=require("axios");
 const { normalizeCandle, validateQuote, symbol } = require("./normalize");
 
+function quoteForInstrument(response, instrumentKey) {
+  const data=response?.data;
+  if(data&&typeof data==="object"&&!Array.isArray(data)) {
+    if(data[instrumentKey]) return data[instrumentKey];
+    const encoded=encodeURIComponent(instrumentKey);
+    if(data[encoded]) return data[encoded];
+    const matched=Object.entries(data).find(([key])=>{
+      try{return decodeURIComponent(key)===instrumentKey;}catch(_){return false;}
+    });
+    if(matched) return matched[1];
+    return null;
+  }
+  // Some broker adapters return a single quote object rather than a keyed map.
+  return response&&(response.last_price!==undefined||response.ltp!==undefined)?response:null;
+}
+
 function instrumentKeyMap(instruments) {
   const map = new Map();
   for (const item of Array.isArray(instruments) ? instruments : []) {
@@ -42,7 +58,7 @@ async function fetchStockSnapshot(stock, broker, keyMap) {
   try {
     const raw = await broker.getQuote(instrumentKey);
     const data = raw?.data ?? {};
-    const quote = data[instrumentKey] ?? Object.values(data)[0] ?? raw;
+    const quote = quoteForInstrument(raw,instrumentKey);
     const normalized = validateQuote({
       ...quote,
       raw: quote,
@@ -61,7 +77,8 @@ async function fetchSnapshots(stocks, broker, instruments, options={}) {
     try {
       const response=await broker.getQuote(item.key);
       const data=response?.data??{};
-      const raw=data[item.key]??Object.values(data)[0]??response;
+      const raw=quoteForInstrument(response,item.key);
+      if(!raw) throw new Error("REQUESTED_INSTRUMENT_QUOTE_NOT_RETURNED");
       const quote=validateQuote({
         ...raw,raw,
         ltp:raw?.last_price??raw?.ltp,
@@ -103,7 +120,7 @@ async function fetchSnapshots(stocks, broker, instruments, options={}) {
         });
         const data=response?.data?.data||{};
         for(const item of keyed) {
-          const raw=data[item.key]||data[encodeURIComponent(item.key)]||Object.entries(data).find(([k])=>decodeURIComponent(k)===item.key)?.[1];
+          const raw=quoteForInstrument(response,item.key);
           if(!raw){output.push(await fetchSingleFallback(item,"QUOTE_NOT_RETURNED"));continue;}
           const quote=validateQuote({...raw,raw,last_price:raw.last_price,net_change:raw.net_change,previous_close:raw.previous_close??raw.ohlc?.close});
           if(!quote.valid){output.push(await fetchSingleFallback(item,"INVALID_BATCH_QUOTE"));continue;}
@@ -137,4 +154,4 @@ async function fetchCandles(stock, broker, timeframes = TIMEFRAMES) {
   }
   return { ...stock, candles: results };
 }
-module.exports = { instrumentKeyMap, mapLimit, fetchStockSnapshot, fetchSnapshots, fetchCandles };
+module.exports = { instrumentKeyMap, mapLimit, quoteForInstrument, fetchStockSnapshot, fetchSnapshots, fetchCandles };
