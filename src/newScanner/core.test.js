@@ -2,6 +2,7 @@
 
 const assert=require("node:assert/strict");
 const {validateQuote,validCandle}=require("./normalize");
+const {quoteForInstrument}=require("./marketData");
 const {buildFnoUniverse,buildUniverse,parseCsvSymbols,findNiftyIndex}=require("./universe");
 const {combineTimeframes,deriveUnderlyingLevels,calculateTechnicalEvidence}=require("./analysis");
 const {optionPremiumLevels,selectContract}=require("./options");
@@ -53,6 +54,10 @@ assert.equal(insufficientVolume.eligible,false);
 assert.equal(insufficientVolume.reason,"TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT");
 const missingVolume=calculateTimeAdjustedVolume(historicalVolume,0,volumeNow);
 assert.equal(missingVolume.status,"INSUFFICIENT_DATA");
+
+assert.deepEqual(quoteForInstrument({data:{"NSE_EQ|ABC":{last_price:101},"NSE_EQ|XYZ":{last_price:202}}},"NSE_EQ|ABC"),{last_price:101},"batch quote lookup must match the requested instrument key");
+assert.equal(quoteForInstrument({data:{"NSE_EQ|XYZ":{last_price:202}}},"NSE_EQ|ABC"),null,"missing requested instrument must not borrow another instrument's quote");
+assert.equal(quoteForInstrument({data:{"NSE_EQ%7CABC":{last_price:101}}},"NSE_EQ|ABC").last_price,101,"encoded instrument keys must match safely");
 
 const quote=validateQuote({ltp:2668.3,net_change:85.4});
 assert.ok(Math.abs(quote.previousClose-2582.9)<1e-9);
