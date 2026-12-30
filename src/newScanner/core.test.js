@@ -8,6 +8,7 @@ const {optionPremiumLevels,selectContract}=require("./options");
 const {validateCandidate,buildDailyRiskState,validateEntryPermission}=require("./risk");
 const {rankCandidates,dashboardRows,candidateScore,directionalConfidence,calculatePreMoveScore,entryReadinessScore}=require("./ranking");
 const {calculateSectorMomentum}=require("./runner");
+const {scannerRow,dashboardRow:buildDashboardRow}=require("./reporting");
 const {calculateTimeAdjustedVolume}=require("./volume");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
@@ -218,4 +219,8 @@ assert.ok(calculatePreMoveScore(alreadyMoved)<calculatePreMoveScore(earlyPositio
 
 assert.equal(LIMITS.SCANNER_ROWS,20);
 assert.deepEqual(DASHBOARD_HEADERS,["stock","stockPrice","optionType","strike","stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward","confidence","oiMood","volume","decision","rejectionReasons"]);
+const confidenceFixture={symbol:"IOC",directionalAnalysis:{direction:"BULLISH",bullScore:71,bearScore:29},trendConfidence:71,confidence:71,entryConfidence:45,quote:{ltp:146.57,volume:1000},underlyingLevels:{entry:146.57,stopLoss:145,target:150,riskReward:2},decision:"WATCH",riskValidation:{reasons:["OPTION_DATA_STALE"]}};
+assert.equal(scannerRow(confidenceFixture).confidence,71,"SCANNER confidence must represent directional/trend confidence, not entry readiness");
+assert.equal(scannerRow(confidenceFixture).entryConfidence,45,"entry confidence must remain separately visible");
+assert.equal(buildDashboardRow(confidenceFixture)[DASHBOARD_HEADERS.indexOf("confidence")],71,"Dashboard confidence must match trend confidence");
 console.log("NEW SCANNER CORE TESTS PASSED");
