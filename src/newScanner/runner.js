@@ -125,8 +125,17 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const oi={...oiResult};
     delete oi.contracts;
     const timestamp=stock.quote.timestamp;
-    const marketDataFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
-    const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,volumeConfirmation,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
+    const marketDataFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp>=0&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
+    const candleFreshness={};
+    for(const key of ["daily","fourHour","oneHour","fifteenMinute","fiveMinute"]){
+      const candles=key==="daily"?stock.candles?.daily?.candles:deep.candles?.[key]?.candles;
+      const candleTime=candles?.at(-1)?.time?new Date(candles.at(-1).time).getTime():NaN;
+      const maxAge=key==="daily"?4*86400000:key==="fourHour"?8*3600000:key==="oneHour"?2*3600000:15*60000;
+      candleFreshness[key]=Number.isFinite(candleTime)&&Date.now()>=candleTime&&Date.now()-candleTime<=maxAge;
+      if(!candleFreshness[key]&&deep.candles?.[key])deep.candles[key]={...deep.candles[key],status:"STALE"};
+    }
+    const allRequiredCandlesFresh=Object.values(candleFreshness).every(Boolean);
+    const base={...stock,candles:{...stock.candles,...deep.candles},candleFreshness,timeframeAnalysis,underlyingLevels,news,oi,volumeConfirmation,marketDataFresh:marketDataFresh&&allRequiredCandlesFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
     const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
     const entryConfidence=entryReadinessScore(enriched);
@@ -136,7 +145,9 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     if(entryConfidence<65)riskValidation.reasons.push("ENTRY_CONFIDENCE_BELOW_65");
     // Early positioning remains visible as WATCH; execution requires independent
     // intraday trigger, structural RR, fresh option data and entry readiness.
-    const decision=riskValidation.passed&&optionSetupValid&&entryConfidence>=65?"TRADE":"WATCH";
+    const hardReject=["UNDERLYING_QUOTE_NOT_VALID","UNDERLYING_QUOTE_STALE_OR_MARKET_CLOSED","DIRECTION_NOT_CONFIRMED"];
+    const decision=riskValidation.passed&&optionSetupValid&&entryConfidence>=65?"TRADE":
+      riskValidation.reasons.some(reason=>hardReject.includes(reason))?"AVOID":"WATCH";
     return {...enriched,riskValidation,decision,confidence:directionalConfidence({...enriched,timeframeAnalysis}),trendConfidence:directionalConfidence({...enriched,timeframeAnalysis}),entryConfidence};
   });
 
