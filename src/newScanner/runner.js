@@ -27,6 +27,10 @@ function currentIstDate(now=new Date()) {
   return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
 }
 
+function quoteTimestampFresh(timestamp, now=Date.now(), maxAgeMs=LIMITS.MAX_QUOTE_AGE_MS) {
+  return Number.isFinite(timestamp) && timestamp <= now && now - timestamp <= maxAgeMs;
+}
+
 function calculateSectorMomentum(rows) {
   const groups=new Map();
   for(const row of Array.isArray(rows)?rows:[]) {
@@ -125,7 +129,7 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     const oi={...oiResult};
     delete oi.contracts;
     const timestamp=stock.quote.timestamp;
-    const marketDataFresh=marketIsOpen()&&Number.isFinite(timestamp)&&Date.now()-timestamp<=LIMITS.MAX_QUOTE_AGE_MS;
+    const marketDataFresh=marketIsOpen()&&quoteTimestampFresh(timestamp);
     const base={...stock,candles:{...stock.candles,...deep.candles},timeframeAnalysis,underlyingLevels,news,oi,volumeConfirmation,marketDataFresh,tradeWindowOpen:tradeWindowOpen(),scanTimestamp:new Date().toISOString()};
     const option=await analyzeOption(base,broker,optionContracts);
     const enriched={...option,smartMoney:smartMoneyBySymbol.get(stock.symbol)||null};
@@ -198,4 +202,4 @@ if(require.main===module)runNewScanner().catch(async error=>{
   }
   process.exitCode=1;
 });
-module.exports={runNewScanner,marketIsOpen,tradeWindowOpen,currentIstDate,calculateSectorMomentum};
+module.exports={runNewScanner,marketIsOpen,tradeWindowOpen,currentIstDate,calculateSectorMomentum,quoteTimestampFresh};
