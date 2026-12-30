@@ -44,7 +44,11 @@ function directionalConfidence(row) {
     total += Math.max(-100, Math.min(100, signed)) * w;
     weightTotal += w;
   }
-  return Math.max(0, Math.min(100, Math.round(50 + (weightTotal ? total / weightTotal : 0) / 2)));
+  let score=Math.max(0,Math.min(100,Math.round(50+(weightTotal?total/weightTotal:0)/2)));
+  const patterns=rows.filter(x=>x?.dataStatus==="VALID"&&["BULLISH","BEARISH"].includes(x.patternDirection));
+  let adjustment=0;
+  for(const frame of patterns){const weight=frame.patternStatus==="CONFIRMED"?8:frame.patternStatus==="BUILDING"?2:0;adjustment+=(frame.patternDirection===direction?weight:-weight);}
+  return Math.max(0,Math.min(100,score+Math.max(-16,Math.min(16,adjustment))));
 }
 
 function frameFor(row, timeframe) {
@@ -136,7 +140,7 @@ function rankCandidates(rows) {
   const candidates=(Array.isArray(rows)?rows:[]).filter(r=>
     ["BULLISH","BEARISH"].includes(r.directionalAnalysis?.direction) &&
     r.directionalAnalysis?.dataStatus==="VALID" &&
-    ["TRADE","WATCH"].includes(r.decision)
+    ["TRADE","WATCH","AVOID"].includes(r.decision)
   );
   const sorted=candidates.map(r=>{
     const preMoveScore=calculatePreMoveScore(r);
@@ -156,14 +160,11 @@ function rankCandidates(rows) {
 }
 
 function dashboardRows(rows) {
-  // Dashboard is a compact decision board: show both executable TRADE rows
-  // and structurally valid WATCH rows, with the decision and blocking reasons
-  // visible. Never promote WATCH to TRADE or hide a valid setup just because
-  // live execution gates (market window, freshness, option candles, etc.) fail.
+  // Dashboard contains execution-ready trades only. WATCH/AVOID remain in SCANNER.
   const sorted=(Array.isArray(rows)?rows:[]).filter(r=>
-    ["TRADE","WATCH"].includes(r.decision) &&
-    validatedUnderlyingStructure(r) &&
-    (r.decision!=="TRADE" || r.riskValidation?.passed===true)
+    r.decision==="TRADE"&&r.riskValidation?.passed===true&&r.marketDataFresh===true&&
+    r.optionQuoteFresh===true&&r.optionCandlesFresh===true&&r.optionPremiumSetup?.valid===true&&
+    validatedUnderlyingStructure(r)
   ).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
   return sorted.slice(0,LIMITS.DASHBOARD_ROWS);
 }
