@@ -30,7 +30,7 @@ function scannerRow(r) {
   return {
     stock:r.symbol,stockPrice:q.ltp,previousClose:q.previousClose,netChange:q.netChange,changePercent:q.changePercent,
     volume:q.volume,oiMood:oi.mood,oiSentiment:oi.sentiment,oiChangePercent:oi.changePercent,oiPriceChangePercent:oi.priceChangePercent,
-    direction:a.direction,confidence:r.entryConfidence,trendConfidence:r.trendConfidence,preMoveScore:r.preMoveScore,earlyMoveProbability:r.earlyMoveProbability,entryConfidence:r.entryConfidence,bullScore:a.bullScore,bearScore:a.bearScore,chartPattern:a.chartPattern,patternDirection:a.patternDirection,patternStatus:a.patternStatus,marketStructureBreak:a.structure?.structureBreak,cpr:a.structure?.cpr,pivotLevels:a.structure?.levels,indicators:a.indicators,
+    direction:a.direction,confidence:r.confidence??r.trendConfidence??r.entryConfidence,trendConfidence:r.trendConfidence,preMoveScore:r.preMoveScore,earlyMoveProbability:r.earlyMoveProbability,entryConfidence:r.entryConfidence,bullScore:a.bullScore,bearScore:a.bearScore,chartPattern:a.chartPattern,patternDirection:a.patternDirection,patternStatus:a.patternStatus,marketStructureBreak:a.structure?.structureBreak,cpr:a.structure?.cpr,pivotLevels:a.structure?.levels,indicators:a.indicators,
     dailyStatus:r.candles?.daily?.status,fourHourStatus:r.candles?.fourHour?.status,oneHourStatus:r.candles?.oneHour?.status,fifteenMinuteStatus:r.candles?.fifteenMinute?.status,fiveMinuteStatus:r.candles?.fiveMinute?.status,
     stockEntryPrice:s.entry,stockStopLossPrice:s.stopLoss,stockTargetPrice:s.target,riskReward:s.riskReward,
     optionType:o.side,strike:o.strike,optionExpiry:o.expiry,optionSymbol:o.tradingSymbol,optionInstrumentKey:o.instrumentKey,optionLTP:r.optionQuote?.ltp,
@@ -43,7 +43,11 @@ function scannerRow(r) {
 }
 function dashboardRow(r) {
   const q=r.quote||{},s=r.underlyingLevels||{},o=r.optionContract||{};
-  const row={stock:r.symbol,stockPrice:q.ltp,optionType:o.side||(r.directionalAnalysis?.direction==="BULLISH"?"CE":r.directionalAnalysis?.direction==="BEARISH"?"PE":""),strike:o.strike,stockEntryPrice:s.entry,stockStopLossPrice:s.stopLoss,stockTargetPrice:s.target,riskReward:s.riskReward,confidence:r.entryConfidence,oiMood:r.oi?.mood,volume:q.volume,decision:r.decision,rejectionReasons:(r.riskValidation?.reasons||[]).join("|")};
+  // Dashboard confidence is directional/trend strength. Entry readiness is
+  // deliberately separate and must not overwrite it (e.g. stale data caps
+  // entry readiness at 45 while the market is closed).
+  const confidence=r.confidence??r.trendConfidence??r.entryConfidence;
+  const row={stock:r.symbol,stockPrice:q.ltp,optionType:o.side||(r.directionalAnalysis?.direction==="BULLISH"?"CE":r.directionalAnalysis?.direction==="BEARISH"?"PE":""),strike:o.strike,stockEntryPrice:s.entry,stockStopLossPrice:s.stopLoss,stockTargetPrice:s.target,riskReward:s.riskReward,confidence,oiMood:r.oi?.mood,volume:q.volume,decision:r.decision,rejectionReasons:(r.riskValidation?.reasons||[]).join("|")};
   return DASHBOARD_HEADERS.map(h=>clean(row[h]));
 }
 async function parseSuccess(response,action) {
@@ -105,9 +109,6 @@ async function publishResults(result,{url=process.env.GOOGLE_SHEET_WEBHOOK_URL,c
       writes.push(...await publishSmartMoney(result.smartMoneyRows,url,client));
     } catch(error) {
       const message=String(error?.message||error);
-      // Smart-money tabs are optional outputs. An Apps Script allowlist mismatch
-      // must not prevent the core scanner, equity, dashboard, or status tabs
-      // from being published successfully.
       if(!/Sheet not allowed:\s*SMART_MONEY_(TRACKER|HISTORY)/i.test(message)) throw error;
       const warning="SMART_MONEY_PUBLISH_SKIPPED_SHEET_NOT_ALLOWLISTED:"+message.slice(0,240);
       result.status.errors=[...(result.status.errors||[]),warning];

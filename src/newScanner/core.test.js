@@ -2,12 +2,13 @@
 
 const assert=require("node:assert/strict");
 const {validateQuote,validCandle}=require("./normalize");
+const {quoteForInstrument}=require("./marketData");
 const {buildFnoUniverse,buildUniverse,parseCsvSymbols,findNiftyIndex}=require("./universe");
 const {combineTimeframes,deriveUnderlyingLevels,calculateTechnicalEvidence}=require("./analysis");
 const {optionPremiumLevels,selectContract}=require("./options");
 const {validateCandidate,buildDailyRiskState,validateEntryPermission}=require("./risk");
 const {rankCandidates,dashboardRows,candidateScore,directionalConfidence,calculatePreMoveScore,entryReadinessScore}=require("./ranking");
-const {calculateSectorMomentum}=require("./runner");
+const {calculateSectorMomentum,quoteTimestampFresh}=require("./runner");
 const {calculateTimeAdjustedVolume}=require("./volume");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
@@ -29,6 +30,12 @@ for(let i=0;i<historyRanges.length;i++){
   }
 }
 
+const quoteNow=Date.parse("2026-12-30T11:25:47.284Z");
+assert.equal(quoteTimestampFresh(quoteNow-60000,quoteNow),true,"recent past quote timestamps are fresh");
+assert.equal(quoteTimestampFresh(quoteNow+60000,quoteNow),false,"future-dated quotes must never be treated as fresh");
+assert.equal(quoteTimestampFresh(quoteNow-121000,quoteNow),false,"quotes older than the freshness limit are stale");
+assert.equal(quoteTimestampFresh(null,quoteNow),false,"missing quote timestamps are stale");
+
 const volumeNow=new Date("2026-12-25T04:00:00.000Z"); // 09:30 IST
 const historicalVolume=[];
 let sessionsAdded=0;
@@ -47,6 +54,10 @@ assert.equal(insufficientVolume.eligible,false);
 assert.equal(insufficientVolume.reason,"TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT");
 const missingVolume=calculateTimeAdjustedVolume(historicalVolume,0,volumeNow);
 assert.equal(missingVolume.status,"INSUFFICIENT_DATA");
+
+assert.deepEqual(quoteForInstrument({data:{"NSE_EQ|ABC":{last_price:101},"NSE_EQ|XYZ":{last_price:202}}},"NSE_EQ|ABC"),{last_price:101},"batch quote lookup must match the requested instrument key");
+assert.equal(quoteForInstrument({data:{"NSE_EQ|XYZ":{last_price:202}}},"NSE_EQ|ABC"),null,"missing requested instrument must not borrow another instrument's quote");
+assert.equal(quoteForInstrument({data:{"NSE_EQ%7CABC":{last_price:101}}},"NSE_EQ|ABC").last_price,101,"encoded instrument keys must match safely");
 
 const quote=validateQuote({ltp:2668.3,net_change:85.4});
 assert.ok(Math.abs(quote.previousClose-2582.9)<1e-9);
