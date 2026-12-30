@@ -12,6 +12,7 @@ const {calculateTimeAdjustedVolume}=require("./volume");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
 const {splitDateRange}=require("../brokers/upstox");
+const {scannerRow,dashboardRow}=require("./reporting");
 
 
 
@@ -215,6 +216,26 @@ assert.equal(rankedEarly.preMoveScore,rankedEarly.earlyMoveProbability);
 assert.ok(rankedEarly.entryConfidence<rankedEarly.trendConfidence,"trend strength and entry readiness must remain separate");
 const alreadyMoved={...earlyPositioned,smartMoney:{...earlyPositioned.smartMoney,earlyEntryStatus:"ALREADY_MOVED"}};
 assert.ok(calculatePreMoveScore(alreadyMoved)<calculatePreMoveScore(earlyPositioned),"late extended moves must lose pre-move score");
+
+
+const confidenceReportingSample={
+  symbol:"CONFIDENCE_TEST",
+  directionalAnalysis:{direction:"BULLISH",bullScore:82,bearScore:18},
+  trendConfidence:82,
+  confidence:82,
+  entryConfidence:45,
+  quote:{ltp:100,volume:10000},
+  underlyingLevels:{entry:100,stopLoss:98,target:104,riskReward:2,valid:true},
+  optionContract:{side:"CE",strike:100},
+  decision:"WATCH",
+  riskValidation:{reasons:["OUTSIDE_APPROVED_TRADE_WINDOW"]}
+};
+const confidenceScannerRow=scannerRow(confidenceReportingSample);
+assert.equal(confidenceScannerRow.confidence,82,"SCANNER confidence column must report directional/trend confidence");
+assert.equal(confidenceScannerRow.trendConfidence,82);
+assert.equal(confidenceScannerRow.entryConfidence,45,"entry readiness must remain independently visible");
+const confidenceDashboardRow=dashboardRow(confidenceReportingSample);
+assert.equal(confidenceDashboardRow[DASHBOARD_HEADERS.indexOf("confidence")],82,"Dashboard confidence must not be capped by closed-market entry readiness");
 
 assert.equal(LIMITS.SCANNER_ROWS,20);
 assert.deepEqual(DASHBOARD_HEADERS,["stock","stockPrice","optionType","strike","stockEntryPrice","stockStopLossPrice","stockTargetPrice","riskReward","confidence","oiMood","volume","decision","rejectionReasons"]);
