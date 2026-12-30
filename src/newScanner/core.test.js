@@ -7,7 +7,7 @@ const {combineTimeframes,deriveUnderlyingLevels,calculateTechnicalEvidence}=requ
 const {optionPremiumLevels,selectContract}=require("./options");
 const {validateCandidate,buildDailyRiskState,validateEntryPermission}=require("./risk");
 const {rankCandidates,dashboardRows,candidateScore,directionalConfidence,calculatePreMoveScore,entryReadinessScore}=require("./ranking");
-const {calculateSectorMomentum}=require("./runner");
+const {calculateSectorMomentum,quoteTimestampFresh}=require("./runner");
 const {calculateTimeAdjustedVolume}=require("./volume");
 const {DASHBOARD_HEADERS,LIMITS}=require("./schema");
 const {isCompanyNewsRelevant,classifyOptionBuildup,optionBuildupDirection}=require("./context");
@@ -28,6 +28,12 @@ for(let i=0;i<historyRanges.length;i++){
     assert.equal(Date.parse(range.fromDate+"T00:00:00Z"),Date.parse(previous.toDate+"T00:00:00Z")+86400000,"history chunks must be contiguous and non-overlapping");
   }
 }
+
+const quoteNow=Date.parse("2026-12-30T11:25:47.284Z");
+assert.equal(quoteTimestampFresh(quoteNow-60000,quoteNow),true,"recent past quote timestamps are fresh");
+assert.equal(quoteTimestampFresh(quoteNow+60000,quoteNow),false,"future-dated quotes must never be treated as fresh");
+assert.equal(quoteTimestampFresh(quoteNow-121000,quoteNow),false,"quotes older than the freshness limit are stale");
+assert.equal(quoteTimestampFresh(null,quoteNow),false,"missing quote timestamps are stale");
 
 const volumeNow=new Date("2026-12-25T04:00:00.000Z"); // 09:30 IST
 const historicalVolume=[];
