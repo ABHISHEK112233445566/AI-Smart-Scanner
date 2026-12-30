@@ -8,14 +8,17 @@ on:
       - master
 
   schedule:
-    # 09:10 IST = 03:40 UTC
-    - cron: '40 3 * * 1-5'
+    # Run every 10 minutes during the NSE session (09:20–14:40 IST).
+    # GitHub cron uses UTC: 09:20 IST = 03:50 UTC.
+    - cron: '50 3 * * 1-5'
+    - cron: '*/10 4-8 * * 1-5'
+    - cron: '0,10 9 * * 1-5'
 
-# Only one scanner run may execute at a time. A newer manual/scheduled run
-# replaces an older queued/in-progress run instead of waiting behind it.
+# Only one scanner run may execute at a time. Let an active scan finish;
+# GitHub keeps at most one pending run in this concurrency group.
 concurrency:
   group: ai-smart-scanner-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   scanner:
