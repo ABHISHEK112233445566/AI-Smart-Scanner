@@ -75,6 +75,7 @@ function validateCandidate(row) {
   if(row?.quote?.previousClose===null) reasons.push("PREVIOUS_CLOSE_UNAVAILABLE");
   if(row?.marketDataFresh!==true) reasons.push("UNDERLYING_QUOTE_STALE_OR_MARKET_CLOSED");
   if(row?.tradeWindowOpen!==true) reasons.push("OUTSIDE_APPROVED_TRADE_WINDOW");
+  if(row?.timeframeAnalysis?.entryDirection&&row.timeframeAnalysis.entryDirection!=="NEUTRAL"&&row.timeframeAnalysis.entryDirection!==row?.directionalAnalysis?.direction) reasons.push("ENTRY_DIRECTION_CONFLICTS_WITH_TREND");
   const volume=row?.volumeConfirmation;
   if(volume?.status!=="VALID"||volume?.eligible!==true) reasons.push(volume?.reason==="TIME_ADJUSTED_VOLUME_BELOW_100_PERCENT"?"UNDERLYING_VOLUME_BELOW_100_PERCENT":"UNDERLYING_VOLUME_NOT_CONFIRMED");
   if(row?.directionalAnalysis?.direction!=="BULLISH"&&row?.directionalAnalysis?.direction!=="BEARISH") reasons.push("DIRECTION_NOT_CONFIRMED");
@@ -87,7 +88,7 @@ function validateCandidate(row) {
   if(!aligned) reasons.push("MTF_ALIGNMENT_NOT_CONFIRMED");
   const oppositePattern=row?.directionalAnalysis?.direction==="BULLISH"?"BEARISH":"BULLISH";
   const confirmedOpposingPatterns=(row?.timeframeAnalysis?.rows||[]).filter(x=>x.patternStatus==="CONFIRMED"&&x.patternDirection===oppositePattern).length;
-  if(confirmedOpposingPatterns>=2) reasons.push("CONFIRMED_PATTERN_CONFLICT_ACROSS_TIMEFRAMES");
+  if(confirmedOpposingPatterns>=1) reasons.push("CONFIRMED_PATTERN_CONFLICT_ACROSS_TIMEFRAMES");
   if(row?.optionQuoteFresh!==true) reasons.push("OPTION_QUOTE_STALE_OR_TIMESTAMP_MISSING");
   if(row?.optionCandlesFresh!==true) reasons.push("OPTION_5M_CANDLES_STALE_OR_MISSING");
   if(row?.oi?.dataStatus!=="VALID") reasons.push("OI_DATA_UNAVAILABLE");
