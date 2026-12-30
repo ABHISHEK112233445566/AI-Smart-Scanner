@@ -46,6 +46,13 @@ function calculateTechnicalEvidence(candles, options={}) {
   add("MACD_BULLISH", Boolean(macd&&number(macd.MACD)!==null&&number(macd.signal)!==null&&macd.MACD>macd.signal), 1);
   add("ADX_TREND", Boolean(adx&&number(adx.adx)!==null&&adx.adx>=20), 1);
   add("VOLUME_EXPANSION", avgVol>0&&latestVolume>=avgVol*1.2, 1);
+  // Accumulation/distribution requires expanded volume and directional candle close.
+  const lastBar=valid.at(-1),lastRange=lastBar?Math.max(1e-9,lastBar.high-lastBar.low):null;
+  const closeLocation=lastBar&&lastRange!==null?(lastBar.close-lastBar.low)/lastRange:null;
+  const volumeExpanded=avgVol>0&&latestVolume>=avgVol*1.2;
+  const bullishAccumulation=volumeExpanded&&lastBar&&lastBar.close>lastBar.open&&closeLocation>=0.65;
+  const bearishDistribution=volumeExpanded&&lastBar&&lastBar.close<lastBar.open&&closeLocation<=0.35;
+  add("PRICE_VOLUME_ACCUMULATION",bullishAccumulation,1.5);
   const bearish = [];
   const addBear = (name, condition, weight) => { if (condition === true) bearish.push({ name, weight }); };
   addBear("PRICE_BELOW_EMA20", ema(20)!==null&&latest<ema(20), 1);
@@ -56,20 +63,27 @@ function calculateTechnicalEvidence(candles, options={}) {
   addBear("RSI_BEARISH", rsi!==null&&rsi<=45&&rsi>=25, 1);
   addBear("MACD_BEARISH", Boolean(macd&&number(macd.MACD)!==null&&number(macd.signal)!==null&&macd.MACD<macd.signal), 1);
   addBear("ADX_TREND", Boolean(adx&&number(adx.adx)!==null&&adx.adx>=20), 1);
-  addBear("VOLUME_EXPANSION", avgVol>0&&volume.at(-1)>=avgVol*1.2, 1);
+  addBear("VOLUME_EXPANSION", volumeExpanded, 1);
+  addBear("PRICE_VOLUME_DISTRIBUTION", bearishDistribution, 1.5);
   // ADX and volume expansion confirm participation/strength, not direction.
   // Keep them in the evidence list but exclude them from directional scoring.
   const directionalBull=evidence.filter(x=>!["ADX_TREND","VOLUME_EXPANSION"].includes(x.name));
   const directionalBear=bearish.filter(x=>!["ADX_TREND","VOLUME_EXPANSION"].includes(x.name));
-  const bullScore = Math.round(directionalBull.reduce((s,x)=>s+x.weight,0)/7*100);
-  const bearScore = Math.round(directionalBear.reduce((s,x)=>s+x.weight,0)/7*100);
+  const bullScore = Math.round(Math.min(100,directionalBull.reduce((s,x)=>s+x.weight,0)/8.5*100));
+  const bearScore = Math.round(Math.min(100,directionalBear.reduce((s,x)=>s+x.weight,0)/8.5*100));
   let direction = "NEUTRAL";
   if (bullScore>=60&&bullScore-bearScore>=15) direction="BULLISH";
   else if (bearScore>=60&&bearScore-bullScore>=15) direction="BEARISH";
   const recent = valid.slice(-30), swingHigh = Math.max(...recent.map(c=>c.high)), swingLow = Math.min(...recent.map(c=>c.low));
   const prior = valid.at(-2) || valid.at(-1), pivot=(prior.high+prior.low+prior.close)/3, bc=(prior.high+prior.low)/2, tc=2*pivot-bc;
   const previous20=valid.slice(-21,-1), resistance20=previous20.length?Math.max(...previous20.map(c=>c.high)):null, support20=previous20.length?Math.min(...previous20.map(c=>c.low)):null;
-  const structureBreak=latest>resistance20?"BULLISH_BOS":latest<support20?"BEARISH_BOS":"NO_CONFIRMED_BOS";
+  // Confirm BOS only on a completed candle close beyond the prior 20-bar range.
+  const bosCandle=valid.at(-1), priorStructure=valid.slice(-21,-1);
+  const priorHigh=priorStructure.length?Math.max(...priorStructure.map(c=>c.high)):null;
+  const priorLow=priorStructure.length?Math.min(...priorStructure.map(c=>c.low)):null;
+  const bosClose=number(bosCandle?.close);
+  const structureBreak=bosClose!==null&&priorHigh!==null&&bosClose>priorHigh?"BULLISH_BOS":
+    bosClose!==null&&priorLow!==null&&bosClose<priorLow?"BEARISH_BOS":"NO_CONFIRMED_BOS";
   const localHighs=[],localLows=[];
   for(let i=Math.max(2,valid.length-35);i<valid.length-2;i++){
     if(valid[i].high>valid[i-1].high&&valid[i].high>=valid[i+1].high)localHighs.push({index:i,price:valid[i].high});
@@ -81,12 +95,12 @@ function calculateTechnicalEvidence(candles, options={}) {
     chartPattern="DOUBLE_TOP";patternDirection="BEARISH";
     const necklineCandles=valid.slice(highs[0].index+1,highs[1].index);
     const neckline=necklineCandles.length?Math.min(...necklineCandles.map(c=>c.low)):null;
-    patternStatus=neckline!==null&&latest<neckline?"CONFIRMED":"BUILDING";
+    patternStatus=neckline!==null&&bosClose!==null&&bosClose<neckline?"CONFIRMED":"BUILDING";
   } else if(lows.length===2&&lows[1].index-lows[0].index>=4&&Math.abs(lows[1].price-lows[0].price)/Math.max(lows[0].price,lows[1].price)<=.012){
     chartPattern="DOUBLE_BOTTOM";patternDirection="BULLISH";
     const necklineCandles=valid.slice(lows[0].index+1,lows[1].index);
     const neckline=necklineCandles.length?Math.max(...necklineCandles.map(c=>c.high)):null;
-    patternStatus=neckline!==null&&latest>neckline?"CONFIRMED":"BUILDING";
+    patternStatus=neckline!==null&&bosClose!==null&&bosClose>neckline?"CONFIRMED":"BUILDING";
   }
   else if(highs.length===2&&lows.length===2){const lowerHigh=highs[1].price<highs[0].price, higherLow=lows[1].price>lows[0].price;if(lowerHigh&&higherLow){chartPattern="SYMMETRICAL_TRIANGLE";patternDirection="NEUTRAL";patternStatus="BUILDING";}}
   const nearestSupport=localLows.map(x=>x.price).filter(x=>x>0&&x<latest).sort((a,b)=>b-a)[0]??null;
@@ -106,7 +120,10 @@ function combineTimeframes(timeframes) {
   let direction="NEUTRAL";
   if (bull>=3&&bull>bear) direction="BULLISH";
   if (bear>=3&&bear>bull) direction="BEARISH";
-  return { direction, bullishTimeframes:bull, bearishTimeframes:bear, unknownTimeframes:rows.length-valid.length, rows };
+  const fast=rows.filter(x=>["fifteenMinute","fiveMinute"].includes(x.timeframe)&&["BULLISH","BEARISH"].includes(x.direction));
+  const fastBull=fast.filter(x=>x.direction==="BULLISH").length,fastBear=fast.length-fastBull;
+  const entryDirection=fast.length&&fastBull>fastBear?"BULLISH":fast.length&&fastBear>fastBull?"BEARISH":"NEUTRAL";
+  return { direction,trendDirection:direction,entryDirection,bullishTimeframes:bull,bearishTimeframes:bear,unknownTimeframes:rows.length-valid.length,rows };
 }
 function deriveUnderlyingLevels(analysis,currentPrice=null) {
   const s=analysis?.structure, price=number(currentPrice)??number(s?.latestClose);
