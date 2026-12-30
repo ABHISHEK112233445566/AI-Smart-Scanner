@@ -81,12 +81,12 @@ function calculateTechnicalEvidence(candles, options={}) {
     chartPattern="DOUBLE_TOP";patternDirection="BEARISH";
     const necklineCandles=valid.slice(highs[0].index+1,highs[1].index);
     const neckline=necklineCandles.length?Math.min(...necklineCandles.map(c=>c.low)):null;
-    patternStatus=neckline!==null&&latest<neckline?"CONFIRMED":"BUILDING";
+    patternStatus=latest>Math.max(highs[0].price,highs[1].price)?"INVALIDATED":neckline!==null&&latest<neckline?"CONFIRMED":"BUILDING";
   } else if(lows.length===2&&lows[1].index-lows[0].index>=4&&Math.abs(lows[1].price-lows[0].price)/Math.max(lows[0].price,lows[1].price)<=.012){
     chartPattern="DOUBLE_BOTTOM";patternDirection="BULLISH";
     const necklineCandles=valid.slice(lows[0].index+1,lows[1].index);
     const neckline=necklineCandles.length?Math.max(...necklineCandles.map(c=>c.high)):null;
-    patternStatus=neckline!==null&&latest>neckline?"CONFIRMED":"BUILDING";
+    patternStatus=latest<Math.min(lows[0].price,lows[1].price)?"INVALIDATED":neckline!==null&&latest>neckline?"CONFIRMED":"BUILDING";
   }
   else if(highs.length===2&&lows.length===2){const lowerHigh=highs[1].price<highs[0].price, higherLow=lows[1].price>lows[0].price;if(lowerHigh&&higherLow){chartPattern="SYMMETRICAL_TRIANGLE";patternDirection="NEUTRAL";patternStatus="BUILDING";}}
   const nearestSupport=localLows.map(x=>x.price).filter(x=>x>0&&x<latest).sort((a,b)=>b-a)[0]??null;
