@@ -160,12 +160,16 @@ function rankCandidates(rows) {
 }
 
 function dashboardRows(rows) {
-  // Dashboard contains execution-ready trades only. WATCH/AVOID remain in SCANNER.
-  const sorted=(Array.isArray(rows)?rows:[]).filter(r=>
-    r.decision==="TRADE"&&r.riskValidation?.passed===true&&r.marketDataFresh===true&&
-    r.optionQuoteFresh===true&&r.optionCandlesFresh===true&&r.optionPremiumSetup?.valid===true&&
-    validatedUnderlyingStructure(r)
-  ).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
+  // TRADE rows must be fully execution-ready. WATCH rows are diagnostic,
+  // structurally valid setups and may appear while entry confirmation/data
+  // freshness is pending. AVOID and structurally invalid rows never qualify.
+  const sorted=(Array.isArray(rows)?rows:[]).filter(r=>{
+    if(!validatedUnderlyingStructure(r))return false;
+    if(r.decision==="WATCH")return true;
+    return r.decision==="TRADE"&&r.riskValidation?.passed===true&&
+      r.marketDataFresh===true&&r.optionQuoteFresh===true&&
+      r.optionCandlesFresh===true&&r.optionPremiumSetup?.valid===true;
+  }).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
   return sorted.slice(0,LIMITS.DASHBOARD_ROWS);
 }
 module.exports={candidateScore,directionalConfidence,rankCandidates,dashboardRows,validatedUnderlyingStructure,directionalEdge,calculatePreMoveScore,entryReadinessScore};
