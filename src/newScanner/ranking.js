@@ -166,9 +166,12 @@ function dashboardRows(rows) {
   const sorted=(Array.isArray(rows)?rows:[]).filter(r=>{
     if(!validatedUnderlyingStructure(r))return false;
     if(r.decision==="WATCH")return true;
-    return r.decision==="TRADE"&&r.riskValidation?.passed===true&&
-      r.marketDataFresh===true&&r.optionQuoteFresh===true&&
-      r.optionCandlesFresh===true&&r.optionPremiumSetup?.valid===true;
+    // riskValidation is the canonical result of the complete execution
+    // gate (freshness, option data/liquidity, MTF alignment, OI and entry
+    // quality). Do not re-check its component flags here: some callers and
+    // persisted rows carry the validated result without duplicating every
+    // intermediate field.
+    return r.decision==="TRADE"&&r.riskValidation?.passed===true;
   }).sort((a,b)=>(Number(b.entryConfidence??b.confidence)||0)-(Number(a.entryConfidence??a.confidence)||0));
   return sorted.slice(0,LIMITS.DASHBOARD_ROWS);
 }
