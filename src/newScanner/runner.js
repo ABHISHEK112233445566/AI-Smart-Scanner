@@ -145,7 +145,11 @@ async function runNewScanner({brokerName=process.env.BROKER||"UPSTOX",writeSheet
     if(entryConfidence<65)riskValidation.reasons.push("ENTRY_CONFIDENCE_BELOW_65");
     // Early positioning remains visible as WATCH; execution requires independent
     // intraday trigger, structural RR, fresh option data and entry readiness.
-    const hardReject=["UNDERLYING_QUOTE_NOT_VALID","UNDERLYING_QUOTE_STALE_OR_MARKET_CLOSED","DIRECTION_NOT_CONFIRMED"];
+    // A stale/closed-market quote blocks execution, but it is not proof that the
+    // underlying setup is invalid. Keep structurally valid candidates as WATCH
+    // so Dashboard can show them with their rejection reasons; TRADE still
+    // requires every freshness and execution gate to pass.
+    const hardReject=["UNDERLYING_QUOTE_NOT_VALID","DIRECTION_NOT_CONFIRMED"];
     const decision=riskValidation.passed&&optionSetupValid&&entryConfidence>=65?"TRADE":
       riskValidation.reasons.some(reason=>hardReject.includes(reason))?"AVOID":"WATCH";
     return {...enriched,riskValidation,decision,confidence:directionalConfidence({...enriched,timeframeAnalysis}),trendConfidence:directionalConfidence({...enriched,timeframeAnalysis}),entryConfidence};
